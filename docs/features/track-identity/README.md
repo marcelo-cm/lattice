@@ -33,7 +33,21 @@ Compare compact titles with normalized Levenshtein similarity from `strsim`. Kee
 | 1 | Similar title or different credits without shared or conflicting IDs |
 | 0 | A provider has different IDs on the two recordings, overriding all other signals |
 
-Check the actual edit before merging, particularly when guest credits differ. The first and second UUIDs are in stable order. Choose which recording to keep before using `identity preview`. Route impact never increases match priority.
+The first and second UUIDs are in stable order. Choose which recording to keep before using `identity preview`. Route impact never increases match priority.
+
+## When to merge
+
+Would you use either version for the same moves into **and** out of the track? A merge shares both directions and projects preferences onto the kept recording. It can express a DJ's choice to treat different recordings as interchangeable. It does not establish that the audio is identical.
+
+| Difference | Starting point for manual review |
+| --- | --- |
+| Clean and explicit | Merge if cue points and phrasing still work and the distinction does not matter for your sets. |
+| Original and guest version | Review the vocals, intro and outro. Keep separate unless you would substitute either version. |
+| Original and extended edit | Keep separate when the extra bars change where you mix. |
+| Different remixes | Keep separate by default. |
+| Missing artist credit | Merge into the fuller listing if the remaining evidence agrees and there is no sign of a different edit. |
+
+These are judgment calls. Preview the impact, choose the display credit you want to keep and record the rationale with `--reason`. A large shortcut count or similar duration alone is weak evidence. Use `reject` to keep a pair separate, leave it pending if unsure, or use `undo` to revisit a decision. See [review commands](#review-identity-decisions).
 
 ## Catalog evidence
 
