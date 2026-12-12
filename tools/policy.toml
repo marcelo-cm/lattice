@@ -13,6 +13,25 @@ set = ["track"]
 taste = ["track"]
 graph = ["set", "track", "taste"]
 
+[cli]
+config = ["app_dir"]
+doctor = []
+entries = []
+graph = ["config", "track"]
+identity = []
+next = ["config", "track"]
+session = ["config", "track"]
+taste = ["track"]
+track = []
+
+[storage]
+doctor = ["Library", "entries", "identity"]
+entries = ["Library", "recordings"]
+identity = ["Library"]
+recordings = []
+session = ["Import", "Library"]
+taste = ["Library"]
+
 # Public domain types must have a designated owner and a Rust doc definition.
 [types]
 session = ["Session", "SessionStep"]
@@ -23,6 +42,7 @@ taste = ["Taste", "Rating", "TransitionPreference", "EdgeWeight"]
 graph = ["Graph", "Position", "Observation", "OriginStats", "TransitionStats", "ObservedSequence", "Direction", "Suggestion", "Subgraph", "Link"]
 
 [concepts]
+Gap = "An unknown position that breaks adjacency on both sides."
 Candidate = "One possible recording for a set entry. Its key is local to that entry."
 Path = "A route following directed links in playback order. Different steps may come from different sets."
 Play = "An occurrence of a track being played. A planned entry alone cannot establish a play."

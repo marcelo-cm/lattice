@@ -4,18 +4,7 @@
 
 The Rust workspace separates the Clap CLI (`crates/cli`), persistence (`crates/storage`) and domain rules (`crates/core`). The CLI depends on both libraries. Storage depends on core.
 
-Arrows show allowed dependency directions. [Repository policy](../../tools/policy.toml) defines the direct dependencies, module imports and public domain types checked by CI.
-
-```text
-Workspace                          Inside lattice-core
-
-                                   session ──▶ track
-                                   doctor ──▶ graph, set, track
-lattice ──▶ lattice-storage        graph ──▶ taste ──▶ track
-   │              │                  │                 ▲
-   └──────────────┴─▶ lattice-core   ├────▶ set ───────┤
-                                     └─────────────────┘
-```
+[Dependency diagrams](dependencies.md) show the workspace and module boundaries allowed by [repository policy](../../tools/policy.toml). CI checks explicit module imports, dependency cycles and public core type ownership. Run `just glossary` to regenerate both the diagrams and glossary.
 
 The track module owns recording metadata, ID allocation and exact matching. Storage persists [recording bindings](../features/track-identity/README.md). Taste evaluates credits and ratings. Graph derives observed sequences and routes from saved bindings. A sequence alone cannot establish the mixing technique.
 

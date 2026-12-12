@@ -15,6 +15,7 @@ Generated from core Rust docs and `tools/policy.toml`. Run `just glossary` to re
 | Evidence | [set](../../crates/core/src/set.rs) | A reference supporting an entry or a particular candidate. |
 | EvidenceKind | [set](../../crates/core/src/set.rs) | The kind of information used to support an entry. |
 | Finding | [doctor](../../crates/core/src/doctor.rs) | A diagnostic with evidence references and a suggested next action. |
+| Gap | Product | An unknown position that breaks adjacency on both sides. |
 | Graph | [graph](../../crates/core/src/graph.rs) | Tracks and the directed sequences supported by imported evidence. |
 | Link | [graph](../../crates/core/src/graph.rs) | A directed pair of track IDs and its observations. |
 | Node | [track](../../crates/core/src/track.rs) | One identified recording and its occurrence count in the graph. |

@@ -3,7 +3,8 @@ use lattice_core::session::{Session, SessionStep};
 use lattice_core::track::Node;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
-use crate::{Import, Library};
+use crate::Import;
+use crate::Library;
 
 pub(super) fn migrate(db: &Connection) -> Result<()> {
     db.execute_batch(

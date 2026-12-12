@@ -52,20 +52,25 @@ def text(node):
     return node.text.decode()
 
 
-def inspect(module, code, terms):
+def inspect(module, code, terms, layer="imports", nested=False):
     tree = PARSER.parse(code)
     require(not tree.root_node.has_error, f"Cannot parse {module}.rs")
     for node in walk(tree.root_node):
         if node.type in ("crate", "super") and node.parent.type != "visibility_modifier":
             # Require explicit module paths. Do not let aliases or grouped roots hide an edge.
             parent = node.parent
+            if node.type == "super" and nested:
+                require(not text(parent).startswith("super::super"), "Use crate paths across modules")
+                continue
             if parent.type == "scoped_use_list":
                 raise ValueError(f"{module}: split grouped root imports into module paths")
             name = parent.child_by_field_name("name")
             require(name is not None, f"{module}: use an explicit module path")
             target = text(name).removeprefix("r#")
             if target != module:
-                boundary(module, [target], POLICY["imports"][module])
+                boundary(f"{layer}/{module}", [target], POLICY[layer][module])
+        if layer != "imports":
+            continue
         if node.type not in ("struct_item", "enum_item", "type_item", "union_item", "trait_item"):
             continue
         if not any(c.type == "visibility_modifier" and text(c) == "pub" for c in node.children):
@@ -85,9 +90,43 @@ def inspect(module, code, terms):
         terms[name] = (module, meaning)
 
 
+def dependencies():
+    lines = ["# Allowed dependencies", "", "Generated from `tools/policy.toml` by `just glossary`.",
+             "", "Arrows point to allowed dependencies. Crate roots wire the modules together.",
+             "Capitalized storage names and app_dir are root items.", ""]
+    for title, layer in [("Workspace", "dependencies"), ("Core", "imports"),
+                         ("Storage", "storage"), ("CLI", "cli")]:
+        rules = POLICY[layer]
+        list(TopologicalSorter(rules).static_order())
+        lines.extend([f"## {title}", "", "```mermaid", "flowchart LR"])
+        for name, targets in sorted(rules.items()):
+            lines.append(f"    m_{name}[{name}]")
+            for target in sorted(targets):
+                if layer != "dependencies" or target in rules:
+                    lines.append(f"    m_{name} --> m_{target}[{target}]")
+        lines.extend(["```", ""])
+    return "\n".join(lines)
+
+
+def module_imports():
+    for layer, root, shared in [("cli", "main.rs", {"app_dir"}),
+                                ("storage", "lib.rs", {"Library", "Import", "SetSummary"})]:
+        base = Path("crates") / layer / "src"
+        rules = POLICY[layer]
+        paths = [p for p in base.rglob("*.rs") if p != base / root]
+        owners = {p.relative_to(base).parts[0].removesuffix(".rs") for p in paths}
+        require(owners == set(rules), f"Update {layer} module owners")
+        for name, targets in rules.items():
+            boundary(name, targets, owners | shared)
+        for path in paths:
+            parts = path.relative_to(base).parts
+            inspect(parts[0].removesuffix(".rs"), path.read_bytes(), {}, layer, len(parts) > 1)
+
+
 def glossary():
     modules = POLICY["imports"]
-    list(TopologicalSorter(modules).static_order())
+    for name, targets in modules.items():
+        boundary(name, targets, modules)
     require(set(modules) == set(POLICY["types"]), "Check module owners in tools/policy.toml")
     terms = {k: ("", v) for k, v in POLICY["concepts"].items()}
     for path in sorted(CORE.rglob("*.rs")):
@@ -100,7 +139,7 @@ def glossary():
             continue
         module = relative.parts[0].removesuffix(".rs")
         require(module in modules, f"Define boundaries for {module}")
-        inspect(module, path.read_bytes(), terms)
+        inspect(module, path.read_bytes(), terms, nested=len(relative.parts) > 1)
     for module, names in POLICY["types"].items():
         require(len(names) == len(set(names)), f"Duplicate type in {module}")
         for name in names:
@@ -117,6 +156,8 @@ def glossary():
 def rejection_examples():
     for action, expected in [
         (lambda: boundary("core", ["rusqlite"], POLICY["dependencies"]["lattice-core"]), "rusqlite"),
+        (lambda: inspect("session", b"use crate::graph::resolve;", {}, "cli"), "graph"),
+        (lambda: inspect("taste", b"use crate::identity as ids;", {}, "storage"), "identity"),
         (lambda: inspect("taste", b"use crate::graph::Node;", {}), "graph"),
         (lambda: inspect("track", b"pub struct Unknown;", {}), "Undeclared"),
         (lambda: inspect("track", b"pub struct Track;", {"Track": None}), "Duplicate"),
@@ -145,12 +186,16 @@ if __name__ == "__main__":
     path = Path("docs/product/GLOSSARY.md")
     parser.add_argument("--commands", action="store_true")
     args = parser.parse_args()
+    diagram = Path("docs/architecture/dependencies.md")
     if args.commands:
         commands()
     elif args.write:
+        diagram.write_text(dependencies())
         path.write_text(glossary())
     else:
         packages()
+        module_imports()
+        require(diagram.read_text() == dependencies(), "Dependency drift. Run just glossary")
         rejection_examples()
         require(path.read_text() == glossary(), "Glossary drift. Run just glossary")
 

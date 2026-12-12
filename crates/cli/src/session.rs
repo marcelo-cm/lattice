@@ -6,7 +6,8 @@ use lattice_core::session::SessionStep;
 use lattice_storage::Library;
 use serde_json::json;
 
-use crate::{config::Config, graph::resolve};
+use crate::config::Config;
+use crate::track::{resolve, track_label};
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -91,7 +92,7 @@ impl Args {
             return Ok(serde_json::to_string_pretty(&output)?);
         }
         let mut lines = vec![format!(
-            "Session {} · {state} · {plays} plays · {moves} transitions",
+            "Session {} · {state} · {plays} plays · {moves} observed pairs",
             session.id
         )];
         if let Some(set) = session.set_id {
@@ -116,16 +117,9 @@ fn label(step: &SessionStep) -> String {
     let Some(track) = &step.track else {
         return "Unknown track · gap".into();
     };
-    let mut text = track.title.clone();
-    if let Some(version) = &track.version {
-        text.push_str(&format!(" ({version})"));
-    }
-    text.push_str(&format!(" — {}", track.artists.join(", ")));
-    if !track.featured_artists.is_empty() {
-        text.push_str(&format!(" feat. {}", track.featured_artists.join(", ")));
-    }
+    let mut text = track_label(track);
     if let Some(deck) = step.deck {
         text.push_str(&format!(" · deck {deck}"));
     }
-    text.replace(char::is_control, " ")
+    text
 }

@@ -4,7 +4,7 @@ use lattice_core::taste::Rating;
 use lattice_storage::Library;
 use serde_json::json;
 
-use crate::graph::resolve;
+use crate::track::resolve;
 
 #[derive(Subcommand)]
 pub enum Command {

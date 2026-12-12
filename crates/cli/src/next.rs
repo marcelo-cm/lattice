@@ -5,7 +5,7 @@ use lattice_storage::Library;
 use serde_json::json;
 
 use crate::config::View;
-use crate::graph::{label, resolve};
+use crate::track::{label, resolve};
 
 #[derive(Args)]
 pub struct Query {

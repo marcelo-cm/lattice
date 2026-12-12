@@ -6,6 +6,7 @@ mod identity;
 mod next;
 mod session;
 mod taste;
+mod track;
 
 use std::{env, fs, io::Write, path::PathBuf, process::ExitCode};
 
@@ -94,8 +95,8 @@ impl Transitions {
             Self::From { .. } | Self::To { .. } => anyhow::bail!("expected a pair"),
         };
         let graph = library.graph()?;
-        let from = graph::resolve(&graph, start, "transitions")?;
-        let to = graph::resolve(&graph, end, "transitions")?;
+        let from = track::resolve(&graph, start, "transitions")?;
+        let to = track::resolve(&graph, end, "transitions")?;
         let edge = graph
             .transitions(&from.id, Direction::From)
             .context("missing starting track")?

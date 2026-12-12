@@ -3,7 +3,8 @@ use lattice_core::set::{Selection, SetDocument};
 use rusqlite::{Connection, TransactionBehavior, params};
 use serde_json::{Value, json};
 
-use crate::{Library, recordings};
+use crate::Library;
+use crate::recordings;
 
 pub(super) fn migrate(db: &Connection) -> Result<()> {
     db.execute_batch(

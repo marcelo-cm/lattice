@@ -7,7 +7,8 @@ use lattice_core::track::match_key_v1;
 use rusqlite::backup::{Backup, StepResult};
 use rusqlite::{Connection, OpenFlags};
 
-use crate::{Library, identity};
+use crate::Library;
+use crate::identity;
 
 impl Library {
     /// Audit a read-only SQLite snapshot. Pending migrations run only on the copy.
