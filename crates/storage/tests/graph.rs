@@ -40,6 +40,11 @@ fn repeated_sequences_keep_both_sources_without_crossing_gaps_or_sets() -> Resul
     let incoming = graph.transitions(&b.id, Direction::To).context("B")?;
     assert_eq!(incoming.len(), 1);
     let edge = &incoming[0];
+    let view = graph.neighborhood(&b.id, 1).context("neighborhood")?;
+    assert_eq!(view.nodes.len(), 2);
+    assert_eq!(view.edges.len(), 1);
+    assert_eq!(view.edges[0].from, edge.from.id);
+    assert_eq!(view.edges[0].to, b.id);
     assert_eq!(edge.count, 2);
     assert_ne!(edge.observations[0].set_id, edge.observations[1].set_id);
     for track in &tracks {

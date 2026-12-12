@@ -1,6 +1,6 @@
 //! Directed sequences derived from the selected entries in imported sets.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde::Serialize;
 use uuid::Uuid;
@@ -49,6 +49,20 @@ pub enum Direction {
     To,
 }
 
+#[derive(Serialize)]
+pub struct Subgraph<'a> {
+    pub center: &'a str,
+    pub nodes: Vec<&'a Node>,
+    pub edges: Vec<Link<'a>>,
+}
+
+#[derive(Serialize)]
+pub struct Link<'a> {
+    pub from: &'a str,
+    pub to: &'a str,
+    pub observations: &'a [Observation],
+}
+
 fn normalize(text: &str) -> String {
     text.split_whitespace()
         .collect::<Vec<_>>()
@@ -79,6 +93,62 @@ fn track_id(track: &Track, set_id: &str, entry_key: &str) -> serde_json::Result<
 }
 
 impl Graph {
+    pub fn neighborhood(&self, id: &str, depth: usize) -> Option<Subgraph<'_>> {
+        let center = self.tracks.get(id)?.id.as_str();
+        let mut neighbors: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for (from, to) in self.edges.keys() {
+            neighbors.entry(from).or_default().push(to);
+            neighbors.entry(to).or_default().push(from);
+        }
+
+        let mut seen = BTreeSet::from([center]);
+        let mut queue = VecDeque::from([(center, 0)]);
+        let mut nodes = Vec::new();
+        while let Some((key, distance)) = queue.pop_front() {
+            nodes.push(&self.tracks[key]);
+            if distance < depth
+                && let Some(adjacent) = neighbors.get(key)
+            {
+                for &next in adjacent {
+                    if seen.insert(next) {
+                        queue.push_back((next, distance + 1));
+                    }
+                }
+            }
+        }
+
+        // Distance uses both directions. Display every original edge inside the radius.
+        let mut edges = Vec::new();
+        for ((from, to), observations) in &self.edges {
+            if seen.contains(from.as_str()) && seen.contains(to.as_str()) {
+                edges.push(Link {
+                    from,
+                    to,
+                    observations,
+                });
+            }
+        }
+        Some(Subgraph {
+            center,
+            nodes,
+            edges,
+        })
+    }
+
+    pub fn resolve(&self, query: &str) -> Vec<&Node> {
+        if let Some(node) = self.tracks.get(query) {
+            return vec![node];
+        }
+        let matches = self.search(query);
+        let title = normalize(query);
+        let exact: Vec<_> = matches
+            .iter()
+            .copied()
+            .filter(|node| normalize(&node.track.title) == title)
+            .collect();
+        if exact.is_empty() { matches } else { exact }
+    }
+
     pub fn add_set(&mut self, set: SetDocument) -> Result<(), String> {
         let source = set
             .sources

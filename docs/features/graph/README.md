@@ -4,6 +4,20 @@
 
 Answer questions about possible next tracks while keeping the source of each connection visible.
 
+## Draw a neighborhood
+
+```sh
+lattice graph "Vroom Vroom"
+lattice graph "Spring breakers" --depth 2 --format mermaid
+lattice graph "Neverender" --depth 3 --format json
+```
+
+Choose a track by UUID, exact title or unique search term. Ambiguous names print matching IDs. Depth defaults to one hop. Zero shows the center alone unless it has a self-loop.
+
+Distance counts links in either direction. The view includes every observed arrow between the tracks in range. Read arrows in playback order. A branch can combine observations from different sets.
+
+The default ASCII diagram marks the center with `*`. Wide layouts switch to numbered titles and a credit list. [ascii-dag](https://github.com/AshutoshMahala/ascii-dag) handles terminal layout. Mermaid prints a flowchart for Markdown. JSON returns the center UUID, nodes and directed edges with source observations.
+
 ## Query the graph
 
 ```sh

@@ -19,6 +19,7 @@ cargo run --locked --bin lattice -- sets import set.json
 cargo run --locked --bin lattice -- sets list
 cargo run --locked --bin lattice -- sets inspect 1
 cargo run --locked --bin lattice -- tracks search
+cargo run --locked --bin lattice -- graph "Track A" --depth 2
 cargo run --locked --bin lattice -- sets export 1 --output transfer.json
 ```
 
