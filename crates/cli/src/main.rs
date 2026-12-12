@@ -1,4 +1,4 @@
-use std::{env, fs, path::PathBuf, process::ExitCode};
+use std::{env, fs, io::Write, path::PathBuf, process::ExitCode};
 
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
@@ -25,8 +25,14 @@ enum Sets {
     Import { file: PathBuf },
     /// List saved sets as JSON.
     List,
-    /// Print the original JSON for a saved set.
-    Inspect { id: i64 },
+    /// Print a saved set by local ID or portable UUID.
+    Inspect { id: String },
+    /// Write an importable set to a new file by local ID or portable UUID.
+    Export {
+        id: String,
+        #[arg(long)]
+        output: PathBuf,
+    },
 }
 
 fn library() -> Result<Library> {
@@ -58,11 +64,11 @@ fn run(command: Sets) -> Result<String> {
         }
         Sets::Import { file } => {
             let input = fs::read_to_string(&file).with_context(|| file.display().to_string())?;
-            let (id, status) = match library()?.import(&input)? {
-                Import::Added(id) => (id, "imported"),
-                Import::Existing(id) => (id, "unchanged"),
+            let (id, portable_id, status) = match library()?.import(&input)? {
+                Import::Added(id, uuid) => (id, uuid, "imported"),
+                Import::Existing(id, uuid) => (id, uuid, "unchanged"),
             };
-            Ok(json!({ "id": id, "status": status }).to_string())
+            Ok(json!({ "id": id, "portable_id": portable_id, "status": status }).to_string())
         }
         Sets::List => {
             let sets: Vec<_> = library()?
@@ -71,6 +77,7 @@ fn run(command: Sets) -> Result<String> {
                 .map(|set| {
                     json!({
                         "id": set.id,
+                        "portable_id": set.portable_id,
                         "title": set.title,
                         "entry_count": set.entries,
                         "source_url": set.source_url,
@@ -79,7 +86,15 @@ fn run(command: Sets) -> Result<String> {
                 .collect();
             Ok(serde_json::to_string_pretty(&sets)?)
         }
-        Sets::Inspect { id } => library()?.inspect(id),
+        Sets::Inspect { id } => library()?.inspect(&id),
+        Sets::Export { id, output } => {
+            let document = library()?.inspect(&id)?;
+            let mut file = fs::File::create_new(&output)
+                .with_context(|| format!("cannot create {}", output.display()))?;
+            file.write_all(document.as_bytes())?;
+            file.sync_all()?;
+            Ok(json!({ "output": output }).to_string())
+        }
     }
 }
 

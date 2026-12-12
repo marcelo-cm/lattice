@@ -4,6 +4,12 @@ use std::collections::{BTreeMap, HashSet};
 
 use schemars::{JsonSchema, schema_for};
 use serde::Deserialize;
+use uuid::Uuid;
+
+/// The v1 identity uses the same trimmed URL as duplicate detection.
+pub fn portable_set_id(source_url: &str) -> String {
+    Uuid::new_v5(&Uuid::NAMESPACE_URL, source_url.trim().as_bytes()).to_string()
+}
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

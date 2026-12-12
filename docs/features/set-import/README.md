@@ -34,13 +34,21 @@ The CLI also checks rules across fields. Entry keys must be unique. Source refer
 
 ## Save and retrieve a set
 
-1. Run `lattice sets import set.json`. The result contains the local numeric `id` and a status of `imported` or `unchanged`.
+1. Run `lattice sets import set.json`. The result contains the local numeric `id`, the cross-library UUID `portable_id` and a status of `imported` or `unchanged`.
 2. Run `lattice sets list` for a JSON array of IDs, titles, entry counts and primary source URLs.
 3. Run `lattice sets inspect 1` with the ID from the import to retrieve the complete original JSON, including unresolved entries and their evidence.
 
 The library lives at `~/Library/Application Support/Lattice/library.sqlite3`. Set `LATTICE_DB` to a file path in an existing directory to use a separate library.
 
 The primary source URL identifies the set. Surrounding whitespace is trimmed for lookup. Different URL variants count as separate sources. Repeating the same JSON ignores formatting and object key order. A changed document with the same URL fails without rewriting the saved set.
+
+## Move a set to another Mac
+
+Run `lattice sets export 1 --output practice.json` on the first Mac. The destination must be a new file. Transfer that file to the second Mac and run `lattice sets import practice.json`. Both machines can stay offline.
+
+The file contains the original set document, including all source URLs, notes and unresolved entries. Review those fields before sharing. No audio files or library settings are bundled.
+
+Use the returned `portable_id` with `sets inspect` or `sets export` on either machine. Numeric IDs can refer to different sets in different libraries. Both libraries derive the UUID from the same primary URL, so even older JSON files work unchanged.
 
 ## Example
 

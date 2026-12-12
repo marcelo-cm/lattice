@@ -18,7 +18,10 @@ cargo run --locked --bin lattice -- sets validate set.json
 cargo run --locked --bin lattice -- sets import set.json
 cargo run --locked --bin lattice -- sets list
 cargo run --locked --bin lattice -- sets inspect 1
+cargo run --locked --bin lattice -- sets export 1 --output transfer.json
 ```
+
+To [move a set between Macs](docs/features/set-import/README.md#move-a-set-to-another-mac), copy the exported file and import it on the other machine. Use the portable UUID to refer to the same set on both Macs.
 
 ## How it works in a set
 

@@ -2,7 +2,7 @@
 
 [Charter](../../CHARTER.md) · [Features](../README.md)
 
-The Rust workspace separates the Clap CLI (`crates/cli`), persistence (`crates/storage`) and domain rules (`crates/core`). The CLI depends on both libraries. Storage depends on core. Core has no dependencies.
+The Rust workspace separates the Clap CLI (`crates/cli`), persistence (`crates/storage`) and domain rules (`crates/core`). The CLI depends on both libraries. Storage depends on core.
 
 SQLite stores each validated set as one JSON document with a unique primary source URL. A transaction covers the duplicate check and insertion. The diagram includes future clients and source adapters.
 
@@ -24,8 +24,16 @@ An agent can find a tracklist using tools outside Lattice. It should be able to 
 
 Start with one terminal interface that can return human-readable or structured results. Keep matching and graph rules out of the interface. A separate agent protocol or native client should be able to reuse the same operations.
 
-## Questions for the first design
+## Identity and ownership
 
-- What identifies a repeated import when a publisher edits the tracklist?
+Core derives a set's portable ID with UUIDv5 over the UTF-8 bytes of the trimmed primary source URL in the standard URL namespace. Changing the URL changes the identity. A different document for the same URL is a conflict. The importer leaves the saved document untouched.
+
+The SQLite row ID belongs to one library. For cross-library references use the set UUID and, for an occurrence, its entry key. A candidate key is only meaningful in that entry. These keys do not identify a recording across sets.
+
+Keep device-specific file locations and Serato links local. Future graph references must survive a move without audio files. Keep DJ judgments separate from imported observations so that importing a listing cannot replace personal notes.
+
+SQLite tracks the library version in `user_version`, independently of the JSON schema version. Migration 1 backfills and indexes UUIDs in a transaction, preserving existing row IDs and documents. Older clients must upgrade before writing new sets.
+
+## Open questions
+
 - How can a correction replace a match while retaining the original claim?
-- Which changes belong in a single SQLite transaction?
