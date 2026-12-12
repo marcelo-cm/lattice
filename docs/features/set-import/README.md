@@ -4,6 +4,23 @@
 
 Preserve the order of a set and enough evidence to revisit each entry. Start with an ordered tracklist supplied by a DJ or agent.
 
+## Resolve an entry
+
+When a tracklist leaves a gap between two known tracks, inspect the evidence before choosing. These commands return JSON. Use the local set ID, the entry key and a candidate key from that entry.
+
+```sh
+lattice entries list --unresolved
+lattice entries inspect 1 e27
+lattice entries resolve 1 e27 possible --reason "Confirmed the listed edit at the marker"
+lattice entries undo 1
+```
+
+Without the flag, list includes selected entries. Start with gaps where `selected_neighbors` is 2 and `candidate_count` is positive. Inspect shows the effective selection, adjacent entries, original evidence and decision history. A marker is a listening aid. Avoid counting an overlay as another sequential play.
+
+Resolve fills only an open gap using an existing candidate. It reuses exact import matching and restores one observation per selected neighbor. With no supported choice, leave the gap open. Editing imported choices and adding candidates remain future work.
+
+Undo takes the returned entry decision ID, independent of identity decision IDs. Undo a dependent merge or rejection first. Saved preferences prevent removing a recording's last occurrence. The original set JSON and single-set exports remain unchanged. Move the whole SQLite library to preserve decisions. Back up before migration to v6. Older clients cannot open it.
+
 ## Validate a set
 
 Run `lattice sets schema` to print the current JSON Schema generated from the Rust types. Save the following example as `set.json` and run `lattice sets validate set.json`. Validation reads the file offline and writes nothing to the library.

@@ -16,6 +16,36 @@ fn entry(key: &str, title: &str) -> Value {
 }
 
 #[test]
+fn filling_a_gap_restores_both_neighbors_and_is_reversible() -> Result<()> {
+    let mut library = Library::open(Path::new(":memory:"))?;
+    let mut gap = entry("b", "B");
+    gap["selected"] = Value::Null;
+    let raw = json!({
+        "schema_version":1,"title":"Practice","primary_source":"list",
+        "sources":{"list":{"type":"tracklist","url":"https://example.org/gap"}},
+        "entries":[entry("a","A"),gap,entry("c","C")]
+    })
+    .to_string();
+    library.import(&raw)?;
+    assert_eq!(library.entries(true)?[0]["selected_neighbors"], 2);
+    assert!(library.resolve_entry(1, "b", "unknown", "review").is_err());
+    let result = library.resolve_entry(1, "b", "mix", "checked the listing")?;
+    assert!(library.resolve_entry(1, "b", "mix", "repeat").is_err());
+    assert_eq!(library.inspect("1")?, raw);
+    let graph = library.graph()?;
+    let id = &graph.resolve("B")[0].id;
+    for dir in [Direction::From, Direction::To] {
+        assert_eq!(graph.transitions(id, dir).context("missing B")?.len(), 1);
+    }
+    library.undo_entry(result["decision_id"].as_i64().context("decision ID")?)?;
+    assert!(library.graph()?.resolve("B").is_empty());
+    let detail = library.inspect_entry(1, "b")?;
+    assert!(detail["entry"]["selected"].is_null());
+    assert!(detail["history"][0]["undone_at"].is_string());
+    Ok(())
+}
+
+#[test]
 fn preview_merge_and_undo_preserve_evidence_and_preferences() -> Result<()> {
     let mut library = Library::open(Path::new(":memory:"))?;
     for (name, tracks) in [("first", ["A", "X", "C"]), ("second", ["B", "Y", "C"])] {

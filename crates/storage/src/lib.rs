@@ -2,6 +2,7 @@
 #![deny(missing_docs)]
 
 mod doctor;
+mod entries;
 mod identity;
 mod recordings;
 mod taste;
@@ -49,11 +50,11 @@ impl Library {
         db.pragma_update(None, "foreign_keys", true)?;
         let version: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         match version {
-            0..=4 => {
+            0..=5 => {
                 let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
                 let current: i64 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))?;
                 ensure!(
-                    (0..=5).contains(&current),
+                    (0..=6).contains(&current),
                     "unsupported library version {current}"
                 );
                 if current == 0 {
@@ -71,9 +72,12 @@ impl Library {
                 if current < 5 {
                     identity::migrate(&tx)?;
                 }
+                if current < 6 {
+                    entries::migrate(&tx)?;
+                }
                 tx.commit()?;
             }
-            5 => {}
+            6 => {}
             _ => anyhow::bail!("unsupported library version {version}. Update Lattice first."),
         }
         Ok(Self(db))
@@ -185,6 +189,7 @@ impl Library {
         for document in documents {
             let (id, input) = document?;
             let mut set = SetDocument::parse_saved(&input).map_err(anyhow::Error::msg)?;
+            entries::apply(db, id, &mut set)?;
             identity::apply_aliases(&aliases, &mut set);
             let ids = bindings
                 .query_map([id], |row| Ok(((row.get(0)?, row.get(1)?), row.get(2)?)))?

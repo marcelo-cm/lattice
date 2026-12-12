@@ -1,5 +1,6 @@
 mod config;
 mod doctor;
+mod entries;
 mod graph;
 mod identity;
 mod next;
@@ -18,6 +19,9 @@ use serde_json::json;
 #[derive(Parser)]
 #[command(name = "lattice", version)]
 enum Cli {
+    /// Inspect, resolve and undo individual set entries.
+    #[command(subcommand)]
+    Entries(entries::Command),
     /// Review and undo local performer aliases and recording decisions.
     #[command(subcommand)]
     Identity(identity::Command),
@@ -163,6 +167,7 @@ fn library() -> Result<Library> {
 
 fn run(command: Cli) -> Result<(String, ExitCode)> {
     let output = match command {
+        Cli::Entries(command) => command.run(&library_path()?),
         Cli::Identity(command) => command.run(&library_path()?),
         Cli::Doctor(query) => return query.run(&library_path()?),
         Cli::Graph(query) => query.render(&library()?),

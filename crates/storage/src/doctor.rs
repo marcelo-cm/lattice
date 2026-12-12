@@ -86,6 +86,7 @@ fn inspect(path: &Path, audit: &mut Audit) -> Result<()> {
         let input: String = row.get(3)?;
         match SetDocument::parse_saved(&input) {
             Ok(mut set) => {
+                crate::entries::apply(db, id, &mut set)?;
                 identity::apply_aliases(&aliases, &mut set);
                 let mut ids = std::collections::BTreeMap::new();
                 let mut keys = std::collections::BTreeMap::new();
