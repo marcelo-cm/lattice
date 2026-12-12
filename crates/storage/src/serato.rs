@@ -35,7 +35,16 @@ pub(super) fn migrate(db: &Connection) -> Result<()> {
 }
 
 pub(super) fn load_pool(db: &Connection, graph: &mut Graph) -> Result<()> {
-    let mut q = db.prepare("SELECT recording_id,track FROM pool_tracks")?;
+    let mut q = db.prepare(
+        "SELECT recording_id,track FROM pool_tracks p
+         WHERE reason!='play' OR EXISTS (
+            SELECT 1 FROM session_steps s JOIN sessions l ON l.id=s.session_id
+            WHERE s.recording_id=p.recording_id AND s.undone_at IS NULL AND l.ended_at IS NULL
+         ) OR EXISTS (
+            SELECT 1 FROM identity_decisions d WHERE d.kind='merge' AND d.undone_at IS NULL
+            AND p.recording_id IN (d.source,d.target)
+         )",
+    )?;
     let mut rows = q.query([])?;
     while let Some(row) = rows.next()? {
         let input: String = row.get(1)?;
@@ -44,18 +53,46 @@ pub(super) fn load_pool(db: &Connection, graph: &mut Graph) -> Result<()> {
     Ok(())
 }
 
+// Only remove a trailing guest credit already present in the ordered artist list.
+fn serato_title(title: &str, artists: &[String]) -> String {
+    if let Some((base, credit)) = title.trim_end().rsplit_once(" (")
+        && !base.trim().is_empty()
+        && let Some((label, guest)) = credit.strip_suffix(')').and_then(|s| s.split_once(' '))
+        && label.eq_ignore_ascii_case("feat.")
+        && artists
+            .iter()
+            .skip(1)
+            .any(|artist| artist.to_lowercase() == guest.trim().to_lowercase())
+    {
+        return base.trim_end().to_owned();
+    }
+    title.to_owned()
+}
+
 // Both catalog and history queries put title, artist and remixer at columns 1–3.
 pub(super) fn source_track(row: &rusqlite::Row<'_>) -> Result<Track> {
     let artist: String = row.get(2)?;
+    let mut artists: Vec<_> = artist
+        .split(", ")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .collect();
+    let mut title = serato_title(&row.get::<_, String>(1)?, &artists);
+    let mut featured_artists = Vec::new();
+    // A trailing "featuring" credit must independently agree with the second artist.
+    if let [_, guest] = artists.as_slice()
+        && let Some((base, credit)) = title.trim_end().rsplit_once(" featuring ")
+        && !base.trim().is_empty()
+        && guest.to_lowercase() == credit.trim().to_lowercase()
+    {
+        title = base.trim_end().to_owned();
+        featured_artists = artists.split_off(1);
+    }
     let track = Track {
-        title: row.get(1)?,
-        artists: artist
-            .split(", ")
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned)
-            .collect(),
-        featured_artists: Vec::new(),
+        title,
+        artists,
+        featured_artists,
         version: row
             .get::<_, Option<String>>(3)?
             .filter(|s| !s.trim().is_empty()),
@@ -216,7 +253,8 @@ impl Library {
             JOIN recordings r ON r.match_key_v1=a.match_key JOIN recording_targets t ON t.id=r.id
             WHERE EXISTS (SELECT 1 FROM entry_bindings b WHERE b.recording_id=r.id)
                OR EXISTS (SELECT 1 FROM pool_tracks p WHERE p.recording_id=r.id AND p.reason!='play')
-               OR EXISTS (SELECT 1 FROM session_steps s WHERE s.recording_id=r.id AND s.undone_at IS NULL)
+               OR EXISTS (SELECT 1 FROM session_steps s JOIN sessions l ON l.id=s.session_id
+                          WHERE s.recording_id=r.id AND s.undone_at IS NULL AND l.ended_at IS NULL)
             ORDER BY a.id")?;
         let mut rows = q.query([])?;
         let mut inventory = BTreeMap::<String, Asset>::new();

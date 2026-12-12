@@ -69,6 +69,15 @@ fn sync_enriches_only_selected_or_confirmed_recordings() -> Result<()> {
             .context("missing snapshot")?
             .contains_key(outro)
     );
+    library.play_asset(2, None)?;
+    library.end_session(false)?;
+    assert!(library.graph()?.resolve("Outro").is_empty());
+    assert!(
+        !library
+            .inventory()?
+            .context("missing inventory")?
+            .contains_key(outro)
+    );
     library.add_asset(2)?;
     assert!(
         library

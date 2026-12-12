@@ -28,9 +28,9 @@ Each finding includes a stable code, severity, detail, related IDs when availabl
 | SES001 | Session chronology, linked personal document, confirmed IDs, gaps, retracted steps and unpublished sessions |
 | SET001 | Saved document validation, portable identity, source URL and set title |
 | SET002 | Supplied performance date cannot be used |
-| REC001 | Foreign keys, orphan recordings, selected candidate bindings and v1 import key consistency |
+| REC001 | Foreign keys, orphan recordings, selected candidate bindings and v1 key consistency for sets, Serato assets and pool recordings |
 | REC003 | Selected track missing a title or primary artist |
-| GRF001 | Every adjacent pair of selected entries, ordered recording IDs, markers, origin, counts, follow-ups and rates |
+| GRF001 | Every adjacent pair of selected entries, ordered recording IDs, markers, origin, counts, follow-ups, rates and duplicate Serato practice evidence within a session |
 | ART001 | Set performer spellings differing by leading @ or spaces after case normalization. IDs refer to sets. |
 | REC002 | Distinct recording IDs with the same normalized title, first artist, ordered featured artists and version. IDs refer to recordings. |
 

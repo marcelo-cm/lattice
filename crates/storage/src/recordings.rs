@@ -3,6 +3,16 @@ use lattice_core::set::{Selection, SetDocument, portable_set_id};
 use lattice_core::track::{match_key_v1, new_recording_id};
 use rusqlite::{Connection, OptionalExtension, params};
 
+pub(super) fn canonical(db: &Connection, key: &str) -> Result<Option<String>> {
+    Ok(db
+        .prepare_cached(
+            "SELECT t.canonical FROM recordings r JOIN recording_targets t ON t.id=r.id
+         WHERE r.match_key_v1=?1",
+        )?
+        .query_row([key], |row| row.get(0))
+        .optional()?)
+}
+
 pub(super) fn migrate_v4(tx: &Connection) -> Result<()> {
     tx.execute_batch(
         "CREATE TABLE recordings (

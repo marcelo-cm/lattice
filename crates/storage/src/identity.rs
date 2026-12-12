@@ -243,6 +243,7 @@ impl Library {
                 );
             }
         }
+        crate::practice::validate(&tx)?;
         impact["ratings"] = json!(ratings);
         impact["transition_preferences"] = json!(moves);
         impact["conflicts"] = json!(conflicts);

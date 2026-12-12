@@ -151,6 +151,7 @@ impl Library {
         tx.execute("INSERT INTO entry_decisions(set_id,entry_key,candidate_key,reason) VALUES (?1,?2,?3,?4)",
             params![id,key,candidate,reason.trim()])?;
         let decision = tx.last_insert_rowid();
+        crate::practice::validate(&tx)?;
         Self::load_graph(&tx)?;
         tx.commit()?;
         Ok(json!({"decision_id":decision,"set_id":id,"entry":key,"selected":candidate}))

@@ -5,12 +5,14 @@ mod doctor;
 mod entries;
 mod history;
 mod identity;
+mod practice;
 mod recordings;
 mod serato;
 mod session;
 mod taste;
 
-pub use history::SeratoFrame;
+pub use history::{SeratoFrame, SeratoObserver};
+pub use practice::PracticeGroup;
 
 use std::path::Path;
 
@@ -181,6 +183,9 @@ impl Library {
             session::bind_plays(tx, id, session)?;
         } else {
             recordings::bind_new_set(tx, id, &portable_id, &set)?;
+        }
+        if url.starts_with("serato://") {
+            practice::validate(tx)?;
         }
         Ok(Import::Added(id, portable_id))
     }

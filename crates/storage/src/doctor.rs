@@ -95,6 +95,35 @@ fn inspect(path: &Path, audit: &mut Audit) -> Result<()> {
     let aliases = identity::aliases(db)?;
     let redirects = identity::redirects(db)?;
     let rejected = identity::rejections(db)?;
+    if let Err(error) = crate::practice::validate(db) {
+        audit.flag(Rule::Graph, error.to_string(), vec![]);
+    }
+    let mut assets = db.prepare(
+        "SELECT 'asset ' || id, track, match_key FROM catalog_assets
+         UNION ALL SELECT 'pool recording ' || p.recording_id, p.track, r.match_key_v1
+         FROM pool_tracks p JOIN recordings r ON r.id=p.recording_id",
+    )?;
+    let mut catalog = assets.query([])?;
+    while let Some(row) = catalog.next()? {
+        let track = serde_json::from_str::<lattice_core::track::Track>(&row.get::<_, String>(1)?);
+        let valid = match track {
+            Ok(track) => {
+                let key = (!track.needs_source_key())
+                    .then(|| match_key_v1(&track, "", ""))
+                    .transpose()?;
+                key == row.get::<_, Option<String>>(2)?
+            }
+            Err(_) => false,
+        };
+        if !valid {
+            let id: String = row.get(0)?;
+            audit.flag(
+                Rule::Binding,
+                format!("Invalid Serato recording key for {id}"),
+                vec![id],
+            );
+        }
+    }
     let mut check = db.prepare("PRAGMA foreign_key_check")?;
     let mut rows = check.query([])?;
     while let Some(row) = rows.next()? {

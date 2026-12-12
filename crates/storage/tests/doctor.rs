@@ -5,6 +5,28 @@ use rusqlite::Connection;
 use serde_json::json;
 
 #[test]
+fn doctor_rejects_a_catalog_key_that_disagrees_with_its_credits() -> Result<()> {
+    let path = std::env::temp_dir().join(new_recording_id());
+    drop(Library::open(&path)?);
+    let db = Connection::open(&path)?;
+    db.execute(
+        "INSERT INTO catalog_assets(id,match_key,track,streaming,missing,stale)
+         VALUES (1,'wrong',?1,1,0,0)",
+        [json!({"title":"Intro","artists":["Example DJ"]}).to_string()],
+    )?;
+    drop(db);
+    let audit = Library::doctor(&path);
+    assert!(
+        audit
+            .findings
+            .iter()
+            .any(|finding| finding.code == "REC001")
+    );
+    std::fs::remove_file(path)?;
+    Ok(())
+}
+
+#[test]
 fn matching_ranks_punctuation_before_typos_and_separates_edits() -> Result<()> {
     let path = std::env::temp_dir().join(format!("{}.sqlite3", new_recording_id()));
     let mut library = Library::open(&path)?;

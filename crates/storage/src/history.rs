@@ -1,15 +1,17 @@
 //! SQLite history is a provisional signal until the DJ imports a completed session.
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
 use lattice_core::session::SessionEvent;
 use lattice_core::set::portable_set_id;
-use lattice_core::track::{RecordingId, Track, match_key_v1};
+use lattice_core::track::{Asset, Availability, RecordingId, Track, match_key_v1};
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::{Value, json};
 
 use crate::Import;
 use crate::Library;
+use crate::recordings;
 use crate::serato::{open_source, source_track};
 
 /// One read-only view of the latest played history entry and its session context.
@@ -24,8 +26,60 @@ pub struct SeratoFrame {
     pub title: String,
     /// Unix seconds reported for the latest play.
     pub started_at: i64,
-    /// Played rows in source order. Unresolved positions break adjacency.
+    /// Played rows in observed order. Unresolved positions break adjacency.
     pub events: Vec<SessionEvent>,
+    /// Exact source copy for the current play, even outside the saved library.
+    pub current_asset: Option<Asset>,
+    // Entry identity, deck and start in the same order as events.
+    positions: Vec<(i64, String, i64)>,
+}
+
+impl SeratoFrame {
+    /// Build a review draft in observed order, excluding plays before capture.
+    pub fn practice(&self, path: &Path, first: i64) -> Result<Value> {
+        let start = self
+            .positions
+            .iter()
+            .position(|p| p.0 == first)
+            .context("practice start is no longer in this session")?;
+        let db = open_source(path)?;
+        let (source, date): (String, String) = db.query_row(
+            "SELECT hex(uuid),strftime('%Y-%m-%dT%H:%M:%SZ',?1,'unixepoch') FROM serato_db",
+            [self.positions[start].2],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        ensure!(source.len() == 32, "missing Serato database identity");
+        let namespace = portable_set_id(&format!("serato://{source}"));
+        let url = format!(
+            "serato://{namespace}/history/{}/practice/{first}-{}",
+            self.session_id, self.entry_id
+        );
+        let entries = self.positions[start..]
+            .iter()
+            .zip(&self.events[start..])
+            .map(|((id, deck, time), event)| {
+                let track = event.play().map(|(_, track)| track);
+                let candidate = track.map(|_| "played");
+                json!({
+                    "key": format!("history-{id}"), "selected": candidate,
+                    "candidates": track.map_or_else(|| json!({}), |t| json!({"played":t})),
+                    "review": track.is_none().then_some("Unresolved live play"),
+                    "evidence":[{"type":"tracklist","source":"serato","candidate":candidate,
+                        "note":format!("Practice · Deck {deck} · Unix start {time}")}]
+                })
+            })
+            .collect::<Vec<_>>();
+        Ok(set_document(&date, &url, entries))
+    }
+}
+
+/// First poll in which each played entry appeared, scoped to one live session.
+#[derive(Default)]
+pub struct SeratoObserver {
+    session: Option<i64>,
+    batch: u64,
+    seen: BTreeMap<i64, u64>,
+    decks: [Option<String>; 2],
 }
 
 struct Play {
@@ -36,6 +90,38 @@ struct Play {
     end: Option<i64>,
     pending: bool,
     tied: bool,
+}
+
+fn linked_asset(db: &Connection, entry: i64) -> Result<Option<Asset>> {
+    if !db
+        .prepare("SELECT 1 FROM pragma_table_info('history_entry') WHERE name='asset_id'")?
+        .exists([])?
+    {
+        return Ok(None);
+    }
+    Ok(db
+        .query_row(
+            "SELECT a.bpm, nullif(trim(a.key),''), a.portable_id LIKE 'streaming://%'
+         FROM history_entry h JOIN asset a ON a.id=h.asset_id
+         WHERE h.id=?1 AND h.portable_id<>'' AND h.portable_id=a.portable_id
+           AND h.name=a.name AND h.artist=a.artist AND h.remixer IS a.remixer
+           AND a.type='audio' AND NOT (a.is_missing OR a.is_corrupt OR a.is_stale)",
+            [entry],
+            |row| {
+                Ok(Asset {
+                    bpm: row
+                        .get::<_, Option<f64>>(0)?
+                        .filter(|v| v.is_finite() && *v > 0.0),
+                    key: row.get(1)?,
+                    availability: if row.get(2)? {
+                        Availability::Streaming
+                    } else {
+                        Availability::Unknown
+                    },
+                })
+            },
+        )
+        .optional()?)
 }
 
 fn plays(db: &Connection, session: i64) -> Result<Vec<Play>> {
@@ -60,7 +146,7 @@ fn plays(db: &Connection, session: i64) -> Result<Vec<Play>> {
     Ok(result)
 }
 
-fn completed(db: &Connection, session: i64) -> Result<Value> {
+fn document(db: &Connection, session: i64, practice: Option<(i64, i64)>) -> Result<Value> {
     let (start, end, date): (i64, Option<i64>, Option<String>) = db
         .query_row(
             "SELECT start_time,end_time,strftime('%Y-%m-%dT%H:%M:%SZ',start_time,'unixepoch')
@@ -69,24 +155,59 @@ fn completed(db: &Connection, session: i64) -> Result<Value> {
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .context("unknown Serato history session")?;
-    let end = end
-        .filter(|t| *t > 0 && *t >= start)
-        .context("Serato session is still open or has invalid times")?;
-    let date = date.context("invalid session date")?;
+    let end = end.filter(|t| *t > 0 && *t >= start);
+    ensure!(
+        practice.is_some() || end.is_some(),
+        "Serato session is still open or has invalid times"
+    );
+    let mut date = date.context("invalid session date")?;
     let source: String = db.query_row("SELECT hex(uuid) FROM serato_db", [], |r| r.get(0))?;
     ensure!(source.len() == 32, "missing Serato database identity");
     let namespace = portable_set_id(&format!("serato://{source}"));
-    let entries = plays(db, session)?;
+    let mut entries = plays(db, session)?;
+    let mut url = format!("serato://{namespace}/history/{session}");
+    if let Some((first, last)) = practice {
+        let from = entries
+            .iter()
+            .position(|p| p.id == first)
+            .context("unknown first play")?;
+        let to = entries
+            .iter()
+            .position(|p| p.id == last)
+            .context("unknown last play")?;
+        ensure!(from <= to, "last play precedes first play");
+        entries = entries.drain(from..=to).collect();
+        date = db.query_row(
+            "SELECT strftime('%Y-%m-%dT%H:%M:%SZ',?1,'unixepoch')",
+            [entries[0].start],
+            |row| row.get(0),
+        )?;
+        url.push_str(&format!("/practice/{first}-{last}"));
+    }
     ensure!(!entries.is_empty(), "no played entries in this session");
     let mut positions = Vec::with_capacity(entries.len());
     for play in entries {
-        ensure!(
-            !play.pending
-                && play.start >= start
-                && play.end.is_some_and(|t| t >= play.start && t <= end),
-            "entry {} is unfinished or has inconsistent times",
-            play.id
-        );
+        let note = if practice.is_some() {
+            ensure!(
+                !play.pending || linked_asset(db, play.id)?.is_some(),
+                "entry {} is still processing without a verified asset",
+                play.id
+            );
+            format!("Practice · Deck {} · Unix start {}", play.deck, play.start)
+        } else {
+            let until = play.end.filter(|t| *t >= play.start && Some(*t) <= end);
+            ensure!(
+                !play.pending && play.start >= start && until.is_some(),
+                "entry {} is unfinished or has inconsistent times",
+                play.id
+            );
+            format!(
+                "Deck {} · Unix seconds {} to {}",
+                play.deck,
+                play.start,
+                until.context("missing end")?
+            )
+        };
         let review = if play.tied {
             Some("Simultaneous starts. Check the play order.")
         } else if play.track.needs_source_key() {
@@ -100,7 +221,7 @@ fn completed(db: &Connection, session: i64) -> Result<Value> {
             "candidates": {"played":play.track},
             "review":review,
             "evidence":[{"type":"tracklist","source":"serato","candidate":"played",
-                "note":format!("Deck {} · Unix seconds {} to {}",play.deck,play.start,play.end.context("missing end")?)}]
+                "note":note}]
         });
         if play.track.needs_source_key() {
             entry["candidates"] = json!({});
@@ -108,21 +229,32 @@ fn completed(db: &Connection, session: i64) -> Result<Value> {
         }
         positions.push(entry);
     }
-    Ok(json!({
+    Ok(set_document(&date, &url, positions))
+}
+
+fn set_document(date: &str, url: &str, positions: Vec<Value>) -> Value {
+    json!({
         "schema_version":1,"title":format!("Serato · {date}"),"origin":"personal",
         "performed_at":date,"primary_source":"serato",
-        "sources":{"serato":{"type":"tracklist","url":format!("serato://{namespace}/history/{session}")}},
+        "sources":{"serato":{"type":"tracklist","url":url}},
         "entries":positions
-    }))
+    })
 }
 
 impl Library {
+    /// Export a practice sequence for review without adding any graph evidence.
+    pub fn serato_practice(path: &Path, session: i64, first: i64, last: i64) -> Result<Value> {
+        let mut source = open_source(path)?;
+        let db = source.transaction()?;
+        document(&db, session, Some((first, last)))
+    }
+
     /// List session summaries or preview the exact document an import would save.
     pub fn serato_history(path: &Path, id: Option<i64>) -> Result<Value> {
         let mut source = open_source(path)?;
         let db = source.transaction()?;
         if let Some(session) = id {
-            return completed(&db, session);
+            return document(&db, session, None);
         }
         let mut q = db.prepare(
             "SELECT s.id,s.start_time,s.end_time,count(e.id)
@@ -147,6 +279,19 @@ impl Library {
 
     /// Rebuild from the latest session so polling, restarts and late updates never append plays.
     pub fn observe_serato(&self, path: &Path) -> Result<Option<SeratoFrame>> {
+        SeratoObserver::default().poll(self, path)
+    }
+}
+
+impl SeratoObserver {
+    /// Open titles on the two decks, including loads that are not play evidence.
+    pub fn decks(&self) -> &[Option<String>; 2] {
+        &self.decks
+    }
+
+    /// Preserve observed play order even when the incoming deck was loaded first.
+    pub fn poll(&mut self, library: &Library, path: &Path) -> Result<Option<SeratoFrame>> {
+        self.decks = [None, None];
         let mut source = open_source(path)?;
         let db = source.transaction()?;
         let latest = db
@@ -157,13 +302,50 @@ impl Library {
             )
             .optional()?;
         let Some((session_id, end)) = latest else {
+            *self = Self::default();
             return Ok(None);
         };
         if end.is_some_and(|v| v > 0) {
+            *self = Self::default();
             return Ok(None);
         }
-        let entries = plays(&db, session_id)?;
-        drop(db);
+        let mut entries = plays(&db, session_id)?;
+        let mut decks = [None, None];
+        for (index, label) in ["1", "2"].iter().enumerate() {
+            decks[index] = db
+                .query_row(
+                    "SELECT nullif(trim(name),'') FROM history_entry
+                     WHERE session_id=?1 AND deck=?2 AND coalesce(end_time,0)<=0
+                     ORDER BY start_time DESC,id DESC LIMIT 1",
+                    (session_id, label),
+                    |row| row.get::<_, Option<String>>(0),
+                )
+                .optional()?
+                .flatten();
+        }
+        self.decks = decks;
+        if self.session != Some(session_id) {
+            self.session = Some(session_id);
+            self.seen.clear();
+            self.batch = 0;
+        }
+        self.batch += 1;
+        let mut order = BTreeMap::new();
+        for play in &entries {
+            let first_seen = self.seen.get(&play.id).copied().unwrap_or(self.batch);
+            order.insert(play.id, first_seen);
+        }
+        self.seen = order;
+        // Stable sort keeps source order for the initial snapshot and same-poll arrivals.
+        entries.sort_by_key(|play| self.seen[&play.id]);
+        let simultaneous =
+            |a: &Play, b: &Play| a.start == b.start && self.seen[&a.id] == self.seen[&b.id];
+        for group in entries.chunk_by_mut(simultaneous) {
+            let tied = group.len() > 1;
+            for play in group {
+                play.tied = tied;
+            }
+        }
         let Some(last) = entries.last() else {
             return Ok(None);
         };
@@ -177,19 +359,32 @@ impl Library {
             started_at: last.start,
             title: last.track.title.clone(),
             events: Vec::with_capacity(entries.len()),
+            current_asset: None,
+            positions: entries
+                .iter()
+                .map(|p| (p.id, p.deck.clone(), p.start))
+                .collect(),
         };
-        let mut lookup = self.0.prepare(
-            "SELECT t.canonical FROM recordings r JOIN recording_targets t ON t.id=r.id
-             WHERE r.match_key_v1=?1",
-        )?;
         for play in entries {
-            let recording: Option<String> =
-                if play.pending || play.tied || play.track.needs_source_key() {
-                    None
-                } else {
-                    let key = match_key_v1(&play.track, "", "")?;
-                    lookup.query_row([key], |r| r.get(0)).optional()?
-                };
+            if play.tied || play.track.needs_source_key() {
+                frame.events.push(SessionEvent::Gap);
+                continue;
+            }
+            let key = match_key_v1(&play.track, "", "")?;
+            let saved = recordings::canonical(&library.0, &key)?;
+            let asset = if saved.is_none() || play.pending || play.id == frame.entry_id {
+                linked_asset(&db, play.id)?
+            } else {
+                None
+            };
+            let recording = if play.pending && asset.is_none() {
+                None
+            } else {
+                saved.or_else(|| asset.as_ref().map(|_| format!("serato:{key}")))
+            };
+            if play.id == frame.entry_id {
+                frame.current_asset = asset;
+            }
             frame.events.push(match recording {
                 Some(id) => SessionEvent::Play(RecordingId(id), play.track),
                 None => SessionEvent::Gap,

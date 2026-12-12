@@ -56,6 +56,10 @@ def inspect(module, code, terms, layer="imports", nested=False):
     tree = PARSER.parse(code)
     require(not tree.root_node.has_error, f"Cannot parse {module}.rs")
     for node in walk(tree.root_node):
+        if layer == "cli" and node.type in ("identifier", "type_identifier"):
+            name = text(node).removeprefix("r#")
+            require(name not in {"match_key_v1", "new_recording_id", "EdgeWeight"},
+                    f"{module}: keep {name} in core or storage")
         if node.type in ("crate", "super") and node.parent.type != "visibility_modifier":
             # Require explicit module paths. Do not let aliases or grouped roots hide an edge.
             parent = node.parent
@@ -158,6 +162,11 @@ def rejection_examples():
         (lambda: boundary("core", ["rusqlite"], POLICY["dependencies"]["lattice-core"]), "rusqlite"),
         (lambda: inspect("session", b"use crate::graph::resolve;", {}, "cli"), "graph"),
         (lambda: inspect("taste", b"use crate::identity as ids;", {}, "storage"), "identity"),
+        (lambda: inspect("practice", b"use crate::history;", {}, "storage"), "history"),
+        (lambda: inspect("history", b"use crate::practice;", {}, "storage"), "practice"),
+        (lambda: inspect("serato", b"use crate::session;", {}, "cli"), "session"),
+        (lambda: inspect("session", b"use lattice_core::track::match_key_v1 as key;", {}, "cli"), "match_key_v1"),
+        (lambda: inspect("next", b"use lattice_core::graph::EdgeWeight;", {}, "cli"), "EdgeWeight"),
         (lambda: inspect("taste", b"use crate::graph::Node;", {}), "graph"),
         (lambda: inspect("track", b"pub struct Unknown;", {}), "Undeclared"),
         (lambda: inspect("track", b"pub struct Track;", {"Track": None}), "Duplicate"),
