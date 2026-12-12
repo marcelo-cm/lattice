@@ -25,7 +25,7 @@ taste = ["track"]
 track = []
 
 [storage]
-doctor = ["Library", "entries", "identity"]
+doctor = ["Library", "entries", "identity", "session"]
 entries = ["Library", "recordings"]
 identity = ["Library"]
 recordings = []

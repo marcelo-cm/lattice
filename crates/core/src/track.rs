@@ -32,6 +32,13 @@ pub struct Track {
     pub external_ids: BTreeMap<String, String>,
 }
 
+impl Track {
+    /// Missing title or primary credit makes the import key specific to a source entry.
+    pub fn needs_source_key(&self) -> bool {
+        self.title.trim().is_empty() || self.artists.iter().all(|a| a.trim().is_empty())
+    }
+}
+
 /// One identified recording and its occurrence count in the graph.
 #[derive(Serialize)]
 pub struct Node {
@@ -69,7 +76,6 @@ pub fn match_key_v1(track: &Track, set_id: &str, entry_key: &str) -> serde_json:
         .collect();
     let title = normalize(&track.title);
     // A bare title cannot establish that two sets used the same recording.
-    let incomplete = title.is_empty() || artists.iter().all(String::is_empty);
     let identity = serde_json::to_vec(&(
         "lattice:track:v1",
         title,
@@ -77,7 +83,7 @@ pub fn match_key_v1(track: &Track, set_id: &str, entry_key: &str) -> serde_json:
         featured,
         track.version.as_deref().map(normalize),
         &track.external_ids,
-        incomplete.then_some((set_id, entry_key)),
+        track.needs_source_key().then_some((set_id, entry_key)),
     ))?;
     Ok(Uuid::new_v5(&Uuid::NAMESPACE_URL, &identity).to_string())
 }

@@ -25,6 +25,7 @@ Each finding includes a stable code, severity, detail, related IDs when availabl
 | Code | Evidence checked |
 | --- | --- |
 | DB001 | File access, SQLite integrity, snapshot and migration failures |
+| SES001 | Session chronology, linked personal document, confirmed IDs, gaps, retracted steps and unpublished sessions |
 | SET001 | Saved document validation, portable identity, source URL and set title |
 | SET002 | Supplied performance date cannot be used |
 | REC001 | Foreign keys, orphan recordings, selected candidate bindings and v1 import key consistency |

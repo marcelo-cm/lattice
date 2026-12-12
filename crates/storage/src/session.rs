@@ -78,7 +78,7 @@ fn active(db: &Connection) -> Result<Option<i64>> {
         .optional()?)
 }
 
-fn load(db: &Connection, id: i64) -> Result<Session> {
+pub(super) fn load(db: &Connection, id: i64) -> Result<Session> {
     let mut session = db
         .query_row(
             "SELECT source_url,started_at,ended_at,set_id FROM sessions WHERE id=?1",
@@ -116,6 +116,32 @@ fn load(db: &Connection, id: i64) -> Result<Session> {
         });
     }
     Ok(session)
+}
+
+/// Verify the raw recording bindings before applying any later identity redirects.
+pub(super) fn verify_bindings(db: &Connection, session: &Session, set: SetId) -> Result<()> {
+    let mut query = db.prepare(
+        "SELECT entry_key, candidate_key, recording_id FROM entry_bindings WHERE set_id=?1",
+    )?;
+    let mut actual = query.query([set.0])?;
+    let mut expected = std::collections::BTreeMap::new();
+    for step in &session.steps {
+        if let Some((id, _)) = step.event.play() {
+            expected.insert(step.entry_key(), id.0.as_str());
+        }
+    }
+    while let Some(row) = actual.next()? {
+        let key: String = row.get(0)?;
+        let candidate: String = row.get(1)?;
+        let id: String = row.get(2)?;
+        ensure!(
+            candidate == "played" && expected.remove(&key) == Some(id.as_str()),
+            "set {} disagrees with confirmed recording at {key}",
+            set.0
+        );
+    }
+    ensure!(expected.is_empty(), "set {} lacks confirmed plays", set.0);
+    Ok(())
 }
 
 impl Library {
@@ -201,6 +227,7 @@ impl Library {
                 let raw = session.personal_document().to_string();
                 let (Import::Added(set, _) | Import::Existing(set, _)) =
                     Self::import_in(tx, &raw, Some(&session))?;
+                verify_bindings(tx, &session, SetId(set))?;
                 Some(set)
             } else {
                 None

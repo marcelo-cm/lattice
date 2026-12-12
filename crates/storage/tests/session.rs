@@ -1,5 +1,3 @@
-use std::path::Path;
-
 use anyhow::{Context, Result};
 use lattice_core::graph::Direction;
 use lattice_storage::Library;
@@ -7,11 +5,12 @@ use serde_json::json;
 
 #[test]
 fn only_personal_close_contributes_confirmed_neighbors() -> Result<()> {
-    let mut library = Library::open(Path::new(":memory:"))?;
+    let path = std::env::temp_dir().join(lattice_core::track::new_recording_id());
+    let mut library = Library::open(&path)?;
     let entries = ["A", "B"].map(|key| {
         json!({
             "key": key, "selected": "mix",
-            "candidates": {"mix": {"title": key, "artists": ["DJ"]}},
+            "candidates": {"mix": {"title": key, "artists": []}},
             "evidence": [{"type": "tracklist", "source": "list"}]
         })
     });
@@ -53,5 +52,34 @@ fn only_personal_close_contributes_confirmed_neighbors() -> Result<()> {
     assert_eq!(moves.len(), 1);
     assert_eq!(moves[0].stats.personal.count, 1);
     assert_eq!(moves[0].stats.imported.count, 1);
+    assert_eq!(graph.search("").len(), 2);
+    assert_eq!(Library::doctor(&path).errors(), 0);
+    drop(library);
+    let db = rusqlite::Connection::open(&path)?;
+    db.execute_batch(
+        "CREATE TABLE legacy AS SELECT * FROM session_steps;
+         DROP TABLE session_steps;
+         ALTER TABLE legacy RENAME TO session_steps;
+         PRAGMA user_version=7;",
+    )?;
+    drop(db);
+    let migrated = Library::open(&path)?;
+    assert_eq!(migrated.session_status(None)?.play_count(), 3);
+    assert_eq!(Library::doctor(&path).errors(), 0);
+    let db = rusqlite::Connection::open(&path)?;
+    db.execute(
+        "UPDATE session_steps SET undone_at=NULL WHERE undone_at IS NOT NULL",
+        [],
+    )?;
+    drop(db);
+    let audit = Library::doctor(&path);
+    assert!(
+        audit
+            .findings
+            .iter()
+            .any(|finding| finding.code == "SES001")
+    );
+    drop(migrated);
+    std::fs::remove_file(path)?;
     Ok(())
 }

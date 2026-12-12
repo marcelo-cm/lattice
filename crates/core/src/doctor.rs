@@ -12,6 +12,8 @@ use crate::track::normalize;
 pub enum Rule {
     /// Storage or migration failure.
     Storage,
+    /// Session timeline or published history disagrees with its evidence.
+    Session,
     /// Broken source document or identity.
     Source,
     /// Broken recording reference.
@@ -35,6 +37,11 @@ impl Rule {
                 "DB001",
                 "error",
                 "Check the library and restore a verified backup if damaged.",
+            ),
+            Self::Session => (
+                "SES001",
+                "error",
+                "Compare the session log and saved personal set with a verified backup.",
             ),
             Self::Source => (
                 "SET001",
@@ -212,7 +219,7 @@ impl Audit {
                     .iter()
                     .any(|(p, v)| !p.trim().is_empty() && !v.trim().is_empty()),
             );
-            if track.title.trim().is_empty() || track.artists.iter().all(|a| a.trim().is_empty()) {
+            if track.needs_source_key() {
                 self.flag(
                     Rule::Incomplete,
                     format!("{} · entry {}", set.title, entry.key),

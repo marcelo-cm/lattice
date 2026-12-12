@@ -9,6 +9,7 @@ use rusqlite::{Connection, OpenFlags};
 
 use crate::Library;
 use crate::identity;
+use crate::session;
 
 impl Library {
     /// Audit a read-only SQLite snapshot. Pending migrations run only on the copy.
@@ -47,6 +48,47 @@ fn snapshot(path: &Path, audit: &mut Audit) -> Result<Library> {
     Library::initialize(db)
 }
 
+fn inspect_session(db: &Connection, id: i64) -> Result<()> {
+    let timeline = session::load(db, id)?;
+    let invalid = db
+        .prepare(
+            "SELECT 1 FROM sessions s LEFT JOIN session_steps p ON p.session_id=s.id
+         WHERE s.id=?1 AND (
+            julianday(s.started_at) IS NULL
+            OR (s.ended_at IS NOT NULL AND (julianday(s.ended_at) IS NULL
+                OR julianday(s.ended_at)<julianday(s.started_at)))
+            OR (p.id IS NOT NULL AND (julianday(p.confirmed_at) IS NULL
+                OR julianday(p.confirmed_at)<julianday(s.started_at)
+                OR julianday(p.confirmed_at)>julianday(s.ended_at)))
+            OR (p.undone_at IS NOT NULL AND (unixepoch(p.undone_at) IS NULL
+                OR unixepoch(p.undone_at)<unixepoch(p.confirmed_at)
+                OR unixepoch(p.undone_at)>unixepoch(s.ended_at))))",
+        )?
+        .exists([id])?;
+    ensure!(!invalid, "invalid start, confirmation, undo or close time");
+    let Some(set) = timeline.set_id else {
+        ensure!(
+            !db.prepare("SELECT 1 FROM sets WHERE source_url=?1")?
+                .exists([&timeline.source_url])?,
+            "unlinked set for an active or practice session"
+        );
+        return Ok(());
+    };
+    ensure!(
+        timeline.ended_at.is_some() && timeline.play_count() > 0,
+        "invalid personal close"
+    );
+    let saved: String = db.query_row("SELECT document FROM sets WHERE id=?1", [set.0], |r| {
+        r.get(0)
+    })?;
+    ensure!(
+        serde_json::from_str::<serde_json::Value>(&saved)? == timeline.personal_document(),
+        "set {} disagrees with the confirmed timeline",
+        set.0
+    );
+    session::verify_bindings(db, &timeline, set)
+}
+
 fn inspect(path: &Path, audit: &mut Audit) -> Result<()> {
     let library = snapshot(path, audit)?;
     let db = &library.0;
@@ -65,6 +107,17 @@ fn inspect(path: &Path, audit: &mut Audit) -> Result<()> {
             vec![],
         );
     }
+    let mut sessions = db.prepare("SELECT id FROM sessions ORDER BY id")?;
+    for id in sessions.query_map([], |row| row.get::<_, i64>(0))? {
+        let id = id?;
+        if let Err(error) = inspect_session(db, id) {
+            audit.flag(
+                Rule::Session,
+                format!("Session {id} · {error:#}"),
+                vec![id.to_string()],
+            );
+        }
+    }
     let mut orphans = db.prepare(
         "SELECT id FROM recordings WHERE NOT EXISTS
         (SELECT 1 FROM entry_bindings WHERE recording_id = recordings.id) ORDER BY id",
@@ -77,14 +130,18 @@ fn inspect(path: &Path, audit: &mut Audit) -> Result<()> {
         "SELECT b.entry_key, b.recording_id, r.match_key_v1
         FROM entry_bindings b JOIN recordings r ON r.id=b.recording_id WHERE b.set_id=?1",
     )?;
-    let mut sets =
-        db.prepare("SELECT id,portable_id,source_url,document FROM sets ORDER BY portable_id")?;
+    let mut sets = db.prepare(
+        "SELECT id,portable_id,source_url,document,
+                EXISTS(SELECT 1 FROM sessions WHERE set_id=sets.id)
+         FROM sets ORDER BY portable_id",
+    )?;
     let mut rows = sets.query([])?;
     while let Some(row) = rows.next()? {
         let id: i64 = row.get(0)?;
         let uuid: String = row.get(1)?;
         let url: String = row.get(2)?;
         let input: String = row.get(3)?;
+        let local_session: bool = row.get(4)?;
         match SetDocument::parse_saved(&input) {
             Ok(mut set) => {
                 crate::entries::apply(db, id, &mut set)?;
@@ -98,7 +155,10 @@ fn inspect(path: &Path, audit: &mut Audit) -> Result<()> {
                     ids.insert(entry, link.get::<_, String>(1)?);
                 }
                 for entry in &set.entries {
+                    // Bare titles have source-local match keys. A local session already
+                    // proved the binding against the original confirmation above.
                     if let lattice_core::set::Selection::Candidate(candidate) = &entry.selected
+                        && !(local_session && entry.candidates[candidate].needs_source_key())
                         && let Some(key) = keys.get(&entry.key)
                         && match_key_v1(&entry.candidates[candidate], &uuid, &entry.key)? != *key
                     {

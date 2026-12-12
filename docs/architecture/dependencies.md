@@ -46,6 +46,7 @@ flowchart LR
     m_doctor --> m_Library[Library]
     m_doctor --> m_entries[entries]
     m_doctor --> m_identity[identity]
+    m_doctor --> m_session[session]
     m_entries[entries]
     m_entries --> m_Library[Library]
     m_entries --> m_recordings[recordings]
