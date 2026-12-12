@@ -58,7 +58,11 @@ fn normalize(text: &str) -> String {
 
 fn track_id(track: &Track, set_id: &str, entry_key: &str) -> serde_json::Result<String> {
     let artists: Vec<_> = track.artists.iter().map(|a| normalize(a)).collect();
-    let featured: Vec<_> = track.featured_artists.iter().map(|a| normalize(a)).collect();
+    let featured: Vec<_> = track
+        .featured_artists
+        .iter()
+        .map(|a| normalize(a))
+        .collect();
     let title = normalize(&track.title);
     // A bare title cannot establish that two sets used the same recording.
     let incomplete = title.is_empty() || artists.iter().all(String::is_empty);
