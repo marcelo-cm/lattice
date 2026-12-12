@@ -25,12 +25,14 @@ The hook blocks invalid subjects locally. CI applies the same check to every new
 
 ## Commit format
 
-Use `type: summary` or `type(scope): summary`. Describe the change with a verb. Add an optional body after a blank line.
+Choose a type and optional scope from the [commit glossary](docs/commit-glossary.tsv). Use `type: summary` or `type(scope): summary`. Describe the change with a verb. Add an optional body after a blank line.
 
 ```text
 feat(cli): import a set from JSON
-fix(graph): preserve gaps between unidentified tracks
+fix(core): preserve gaps between unidentified tracks
 docs: explain the local setup
 ```
 
-Choose `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore` or `revert`. A scope starts with a lowercase letter or digit and can include hyphens. Put `!` before the colon for a breaking change. Use `git revert --edit` to give a revert a matching title.
+Put `!` before the colon for a breaking change. Use `git revert --edit` to give a revert a matching title.
+
+The hook and CI read the same tab-separated glossary. To introduce a term, add one row with its kind, lowercase name and meaning.

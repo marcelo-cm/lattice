@@ -1,0 +1,15 @@
+Kind	Name	When to use it
+type	feat	Add a capability
+type	fix	Correct existing behavior
+type	refactor	Restructure code without changing behavior
+type	perf	Improve performance
+type	docs	Change documentation
+type	test	Add or update tests
+type	build	Change dependencies or compilation
+type	ci	Change continuous integration
+type	chore	Maintain repository tooling or configuration
+type	revert	Undo a previous commit
+scope	core	Musical concepts and business rules
+scope	storage	Local persistence
+scope	cli	Terminal interface
+scope	repo	Repository tooling and configuration

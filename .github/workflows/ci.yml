@@ -21,12 +21,21 @@ jobs:
         run: |
           git rev-list "$BEFORE..$GITHUB_SHA" > "$RUNNER_TEMP/commits"
           while read -r commit; do
-            git show -s --format=%s "$commit" > "$RUNNER_TEMP/subject"
+            git show -s --format=%B "$commit" > "$RUNNER_TEMP/subject"
             .githooks/commit-msg "$RUNNER_TEMP/subject" || {
               echo "::error::Invalid commit subject in $commit"
               exit 1
             }
           done < "$RUNNER_TEMP/commits"
+      - name: Verify rejection of unknown commit terms
+        run: |
+          for subject in 'unknown(cli): example' 'fix(unknown): example'; do
+            echo "$subject" > "$RUNNER_TEMP/subject"
+            if .githooks/commit-msg "$RUNNER_TEMP/subject"; then
+              echo "::error::Hook accepted $subject"
+              exit 1
+            fi
+          done
       - name: Install pinned toolchain
         run: rustup show active-toolchain
       - name: Check formatting
