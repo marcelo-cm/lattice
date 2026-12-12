@@ -37,13 +37,13 @@ fn only_personal_close_contributes_confirmed_neighbors() -> Result<()> {
     library.advance_session(None, None)?;
     library.advance_session(Some(b), None)?;
     let open = library.session_status(None)?;
-    assert_eq!(open.transition_count(), 0);
+    assert_eq!(open.observation_count(), 0);
     assert!(open.focus().1.is_none());
     library.undo_session_step()?;
     library.advance_session(Some(a), None)?;
     library.advance_session(Some(b), None)?;
     let closed = library.end_session(true)?;
-    assert_eq!((closed.play_count(), closed.transition_count()), (3, 1));
+    assert_eq!((closed.play_count(), closed.observation_count()), (3, 1));
     assert!(library.end_session(true).is_err());
     assert_eq!(library.list()?.len(), 2);
     let graph = library.graph()?;

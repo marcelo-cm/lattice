@@ -28,4 +28,8 @@ To save performances by default, set `session_personal` to true in `~/Library/Ap
 
 Now plain `session end` saves a personal set. Use `session end --practice` for a one-off rehearsal. The separate `personal` setting controls taste filtering on queries and defaults to true.
 
+The terminal reports observed pairs. The existing JSON field `transitions` counts adjacent confirmed plays, including repeats. It says nothing about mixing technique. A gap has null `track` and `recording_id`.
+
+Personal saves reuse each confirmed library ID even if credits are incomplete. A historical snapshot preserves what the DJ saw. Undoing an entry decision cannot delete a recording referenced by the session log, including a retracted play.
+
 Manual confirmations record wall time. Serato playback and files stay untouched.

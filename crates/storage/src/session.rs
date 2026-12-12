@@ -1,6 +1,6 @@
 use anyhow::{Context, Result, ensure};
-use lattice_core::session::{Session, SessionStep};
-use lattice_core::track::Node;
+use lattice_core::session::{Session, SessionEvent, SessionId, SessionStep, SetId};
+use lattice_core::track::{Node, RecordingId};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
 use crate::Import;
@@ -33,6 +33,43 @@ pub(super) fn migrate(db: &Connection) -> Result<()> {
     Ok(())
 }
 
+pub(super) fn migrate_v8(db: &Connection) -> Result<()> {
+    db.execute_batch(
+        "CREATE TABLE steps_v8 (
+            id INTEGER PRIMARY KEY,
+            session_id INTEGER NOT NULL REFERENCES sessions(id),
+            confirmed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+            deck INTEGER CHECK(deck BETWEEN 1 AND 255),
+            recording_id TEXT REFERENCES recordings(id),
+            track TEXT CHECK(track IS NULL OR json_valid(track)),
+            undone_at TEXT,
+            CHECK((recording_id IS NULL) = (track IS NULL))
+        ) STRICT;
+        INSERT INTO steps_v8 SELECT id,session_id,confirmed_at,deck,recording_id,track,undone_at
+            FROM session_steps;
+        DROP TABLE session_steps;
+        ALTER TABLE steps_v8 RENAME TO session_steps;
+        CREATE INDEX active_steps ON session_steps(session_id,id) WHERE undone_at IS NULL;
+        CREATE INDEX steps_by_recording ON session_steps(recording_id);
+        PRAGMA user_version=8;",
+    )
+    .context("cannot migrate session history, check recording references")?;
+    Ok(())
+}
+
+pub(super) fn bind_plays(db: &Connection, set: i64, session: &Session) -> Result<()> {
+    let mut bind = db.prepare(
+        "INSERT INTO entry_bindings(set_id,entry_key,candidate_key,recording_id)
+         VALUES (?1,?2,'played',?3)",
+    )?;
+    for step in &session.steps {
+        if let Some((recording, _)) = step.event.play() {
+            bind.execute(params![set, step.entry_key(), recording.0])?;
+        }
+    }
+    Ok(())
+}
+
 fn active(db: &Connection) -> Result<Option<i64>> {
     Ok(db
         .query_row("SELECT id FROM sessions WHERE ended_at IS NULL", [], |r| {
@@ -48,11 +85,11 @@ fn load(db: &Connection, id: i64) -> Result<Session> {
             [id],
             |r| {
                 Ok(Session {
-                    id,
+                    id: SessionId(id),
                     source_url: r.get(0)?,
                     started_at: r.get(1)?,
                     ended_at: r.get(2)?,
-                    set_id: r.get(3)?,
+                    set_id: r.get::<_, Option<i64>>(3)?.map(SetId),
                     steps: Vec::new(),
                 })
             },
@@ -69,8 +106,13 @@ fn load(db: &Connection, id: i64) -> Result<Session> {
             id: row.get(0)?,
             confirmed_at: row.get(1)?,
             deck: row.get(2)?,
-            recording_id: row.get(3)?,
-            track: raw.as_deref().map(serde_json::from_str).transpose()?,
+            event: match (row.get::<_, Option<String>>(3)?, raw) {
+                (Some(id), Some(track)) => {
+                    SessionEvent::Play(RecordingId(id), serde_json::from_str(&track)?)
+                }
+                (None, None) => SessionEvent::Gap,
+                _ => anyhow::bail!("incomplete session step"),
+            },
         });
     }
     Ok(session)
@@ -78,10 +120,10 @@ fn load(db: &Connection, id: i64) -> Result<Session> {
 
 impl Library {
     /// Read the latest session or a specific archived timeline.
-    pub fn session_status(&self, id: Option<i64>) -> Result<Session> {
+    pub fn session_status(&self, id: Option<SessionId>) -> Result<Session> {
         let tx = self.0.unchecked_transaction()?;
         let latest = match id {
-            Some(id) => id,
+            Some(id) => id.0,
             None => tx
                 .query_row("SELECT max(id) FROM sessions", [], |r| {
                     r.get::<_, Option<i64>>(0)
@@ -157,7 +199,8 @@ impl Library {
                     "no confirmed plays. Use lattice session end --practice"
                 );
                 let raw = session.personal_document().to_string();
-                let (Import::Added(set, _) | Import::Existing(set, _)) = Self::import_in(tx, &raw)?;
+                let (Import::Added(set, _) | Import::Existing(set, _)) =
+                    Self::import_in(tx, &raw, Some(&session))?;
                 Some(set)
             } else {
                 None

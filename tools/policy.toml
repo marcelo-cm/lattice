@@ -34,9 +34,9 @@ taste = ["Library"]
 
 # Public domain types must have a designated owner and a Rust doc definition.
 [types]
-session = ["Session", "SessionStep"]
+session = ["Session", "SessionId", "SetId", "SessionStep", "SessionEvent"]
 doctor = ["Audit", "Finding", "Rule", "Coverage"]
-track = ["Track", "Node"]
+track = ["Track", "Node", "RecordingId"]
 set = ["SetDocument", "SetOrigin", "Source", "SourceKind", "Entry", "Selection", "Evidence", "EvidenceKind"]
 taste = ["Taste", "Rating", "TransitionPreference", "EdgeWeight"]
 graph = ["Graph", "Position", "Observation", "OriginStats", "TransitionStats", "ObservedSequence", "Direction", "Suggestion", "Subgraph", "Link"]

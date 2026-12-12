@@ -46,7 +46,11 @@ Migration 4 freezes existing recording UUIDs, indexes selected entries and adds 
 
 Migration 5 adds [identity decisions](../features/track-identity/README.md#review-identity-decisions). Active recording redirects project preferences through SQLite views and combine nodes when loading the graph. The original entry bindings stay intact. Doctor checks raw match keys before applying decisions to expected graph endpoints.
 
+Migration 6 stores reversible decisions for unresolved entries alongside their original evidence.
+
 Migration 7 adds [manual sessions](../features/sessions/README.md). A partial unique index allows one active session. Each session_steps row captures a recording ID and metadata snapshot or a gap. Undo hides the latest step. Active sessions and closed practices stay outside the graph. A personal close imports the ordered tracklist and links the resulting set in one transaction.
+
+Migration 8 makes every session recording reference a foreign key, including archived and undone steps. Migration rolls back if a reference is missing. Local personal saves bind plays directly to their confirmed recording IDs. Another library imports the portable document using its own recording identities.
 
 ## Proposed changes
 

@@ -51,11 +51,11 @@ impl Library {
         db.pragma_update(None, "foreign_keys", true)?;
         let version: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         match version {
-            0..=6 => {
+            0..=7 => {
                 let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
                 let current: i64 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))?;
                 ensure!(
-                    (0..=7).contains(&current),
+                    (0..=8).contains(&current),
                     "unsupported library version {current}"
                 );
                 if current == 0 {
@@ -79,9 +79,12 @@ impl Library {
                 if current < 7 {
                     session::migrate(&tx)?;
                 }
+                if current < 8 {
+                    session::migrate_v8(&tx)?;
+                }
                 tx.commit()?;
             }
-            7 => {}
+            8 => {}
             _ => anyhow::bail!("unsupported library version {version}. Update Lattice first."),
         }
         Ok(Self(db))
@@ -121,12 +124,16 @@ impl Library {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let result = Self::import_in(&tx, input)?;
+        let result = Self::import_in(&tx, input, None)?;
         tx.commit()?;
         Ok(result)
     }
 
-    fn import_in(tx: &Connection, input: &str) -> Result<Import> {
+    fn import_in(
+        tx: &Connection,
+        input: &str,
+        timeline: Option<&lattice_core::session::Session>,
+    ) -> Result<Import> {
         let set = SetDocument::parse(input).map_err(anyhow::Error::msg)?;
         let source = set
             .sources
@@ -156,7 +163,11 @@ impl Library {
             params![url, input, portable_id],
         )?;
         let id = tx.last_insert_rowid();
-        recordings::bind_new_set(tx, id, &portable_id, &set)?;
+        if let Some(session) = timeline {
+            session::bind_plays(tx, id, session)?;
+        } else {
+            recordings::bind_new_set(tx, id, &portable_id, &set)?;
+        }
         Ok(Import::Added(id, portable_id))
     }
 

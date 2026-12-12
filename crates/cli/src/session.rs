@@ -2,7 +2,7 @@ use std::io::{self, IsTerminal};
 
 use anyhow::Result;
 use clap::{Subcommand, ValueEnum};
-use lattice_core::session::SessionStep;
+use lattice_core::session::{SessionId, SessionStep};
 use lattice_storage::Library;
 use serde_json::json;
 
@@ -62,7 +62,7 @@ impl Args {
             }
             Command::Gap => library.advance_session(None, None)?,
             Command::Undo => library.undo_session_step()?,
-            Command::Status { id } => library.session_status(id)?,
+            Command::Status { id } => library.session_status(id.map(SessionId))?,
             Command::End { personal, practice } => {
                 let save = personal || (!practice && Config::load()?.session_personal);
                 library.end_session(save)?
@@ -74,7 +74,7 @@ impl Args {
         );
         let (current, previous) = session.focus();
         let plays = session.play_count();
-        let moves = session.transition_count();
+        let moves = session.observation_count();
         let state = if session.ended_at.is_none() {
             "active"
         } else if session.set_id.is_some() {
@@ -93,10 +93,10 @@ impl Args {
         }
         let mut lines = vec![format!(
             "Session {} · {state} · {plays} plays · {moves} observed pairs",
-            session.id
+            session.id.0
         )];
         if let Some(set) = session.set_id {
-            lines.push(format!("Saved as personal set {set}"));
+            lines.push(format!("Saved as personal set {}", set.0));
         }
         if session.steps.is_empty() {
             lines.push("No plays yet".into());
@@ -114,7 +114,7 @@ impl Args {
 }
 
 fn label(step: &SessionStep) -> String {
-    let Some(track) = &step.track else {
+    let Some((_, track)) = step.event.play() else {
         return "Unknown track · gap".into();
     };
     let mut text = track_label(track);

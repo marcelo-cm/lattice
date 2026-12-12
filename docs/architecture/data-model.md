@@ -1,6 +1,6 @@
 # Recording identity and graph integrity
 
-**Implemented through SQLite v7** · [Manual sessions](../features/sessions/README.md), permanent recording IDs, selected entry bindings, preference foreign keys, [reversible identity decisions](../features/track-identity/README.md#review-identity-decisions) and [gap resolution](../features/set-import/README.md#resolve-an-entry). The wider revision, occurrence correction and provider model below remains proposed. [Current storage](README.md) · [Research](data-research.md) · [Optional Spotify access](../integrations/spotify/README.md)
+**Implemented through SQLite v8** · [Manual sessions](../features/sessions/README.md), permanent recording IDs, selected entry bindings, preference foreign keys, [reversible identity decisions](../features/track-identity/README.md#review-identity-decisions) and [gap resolution](../features/set-import/README.md#resolve-an-entry). The wider revision, occurrence correction and provider model below remains proposed. [Current storage](README.md) · [Research](data-research.md) · [Optional Spotify access](../integrations/spotify/README.md)
 
 A DJ corrects a missing featured credit. Their favorite move should still work tomorrow. If the correction identifies a different edit, the old cue note must stay attached to the original edit.
 

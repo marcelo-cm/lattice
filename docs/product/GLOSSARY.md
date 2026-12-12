@@ -26,13 +26,17 @@ Generated from core Rust docs and `tools/policy.toml`. Run `just glossary` to re
 | Play | Product | An occurrence of a track being played. A planned entry alone cannot establish a play. |
 | Position | [graph](../../crates/core/src/graph.rs) | An entry key and optional listening marker in one set. |
 | Rating | [taste](../../crates/core/src/taste.rs) | A personal like or dislike for a recording or a directed move. |
+| RecordingId | [track](../../crates/core/src/track.rs) | Permanent library identity captured at confirmation, independent of display metadata. |
 | Rule | [doctor](../../crates/core/src/doctor.rs) | A closed library check with a stable code, severity and suggested action. |
 | Selection | [set](../../crates/core/src/set.rs) | A chosen candidate key or an explicit unresolved entry. |
 | Sequence | Product | The order reported by a source. Order alone cannot establish how two recordings were mixed. |
 | Session | [session](../../crates/core/src/session.rs) | An ordered DJ timeline that contributes to personal history only when explicitly saved. |
+| SessionEvent | [session](../../crates/core/src/session.rs) | A confirmed recording and frozen metadata together, or an unknown position. |
+| SessionId | [session](../../crates/core/src/session.rs) | Local numeric identifier of a DJ session. |
 | SessionStep | [session](../../crates/core/src/session.rs) | One confirmed recording or unknown position, with its time and optional deck. |
 | Set | Product | An ordered selection of music, planned or performed. |
 | SetDocument | [set](../../crates/core/src/set.rs) | The versioned description of a set and its sources. |
+| SetId | [session](../../crates/core/src/session.rs) | Local numeric identifier of a stored set, distinct from its portable UUID. |
 | SetOrigin | [set](../../crates/core/src/set.rs) | Whether a set documents your own performance or external history. |
 | Source | [set](../../crates/core/src/set.rs) | A referenced location that supplies information about a set. |
 | SourceKind | [set](../../crates/core/src/set.rs) | The category of a source document or recording. |

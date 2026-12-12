@@ -183,7 +183,7 @@ impl Library {
             ensure!(!tx.prepare("SELECT 1 FROM identity_decisions WHERE kind IN ('merge','reject') AND undone_at IS NULL AND (source=?1 OR target=?1)")?.exists([&recording])?,"undo dependent recording decisions first");
             tx.execute("DELETE FROM recordings WHERE id=?1", [&recording])
                 .context(
-                    "cannot remove the last occurrence while preferences reference this recording",
+                    "cannot remove the last occurrence while preferences or session history reference this recording",
                 )?;
         }
         Self::load_graph(&tx)?;

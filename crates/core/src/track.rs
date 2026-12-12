@@ -9,6 +9,10 @@ use uuid::Uuid;
 mod matching;
 pub use matching::{compact, recording_pairs};
 
+/// Permanent library identity captured at confirmation, independent of display metadata.
+#[derive(Serialize)]
+pub struct RecordingId(pub String);
+
 /// A particular recording or edit with its credited artists and identifiers.
 #[derive(Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields)]
