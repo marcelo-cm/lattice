@@ -1,6 +1,8 @@
 # Contributing to Lattice
 
-Start with the [roadmap](docs/product/ROADMAP.md) and [feature index](docs/README.md). The project is in planning. The most useful contributions right now are concrete DJ workflows, counterexamples and research with sources.
+Start with the [roadmap](docs/product/ROADMAP.md) and [feature index](docs/README.md). Follow the [CLI quickstart](README.md#try-the-cli) to build from source.
+
+The workspace defines shared lint rules in `Cargo.toml`. [CI](.github/workflows/ci.yml) checks formatting, runs Clippy, builds the workspace, runs tests and checks the CLI help output on macOS.
 
 ## Propose a change
 

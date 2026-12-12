@@ -2,7 +2,9 @@
 
 [Charter](../../CHARTER.md) · [Features](../README.md)
 
-Proposed responsibilities. No implementation stack has been selected.
+The Rust workspace separates the Clap CLI (`crates/cli`), persistence (`crates/storage`) and domain rules (`crates/core`). The CLI depends on both libraries. Storage depends on core. Core has no dependencies.
+
+The diagram shows the planned flow once SQLite storage and set import are available.
 
 ```text
 DJ or agent ── terminal ──┐
@@ -26,4 +28,4 @@ Start with one terminal interface that can return human-readable or structured r
 
 - What identifies a repeated import when a publisher edits the tracklist?
 - How can a correction replace a match while retaining the original claim?
-- Which local storage options make those changes atomic and easy to inspect?
+- Which changes belong in a single SQLite transaction?

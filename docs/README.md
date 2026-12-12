@@ -22,6 +22,6 @@ Follow one set through the proposed system.
 
 ## Engineering
 
-The [draft charter](../CHARTER.md) describes how to judge an implementation. The [architecture overview](architecture/README.md) describes which decisions belong together. The language, storage engine and recognition providers are open choices.
+The [draft charter](../CHARTER.md) describes how to judge an implementation. The [architecture overview](architecture/README.md) describes the Rust workspace and planned SQLite storage. Recognition providers remain open.
 
 Keep feature work in `docs/features/<feature>/`. Add integration research under `docs/integrations/<source>/` and interface contracts under `docs/interfaces/<interface>/` as those efforts begin.

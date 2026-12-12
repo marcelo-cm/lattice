@@ -6,7 +6,15 @@ A local-first DJ tool for exploring how tracks connect across sets.
 
 Lattice starts with the transitions you remember, the sets you've played, and the mixes you want to learn from. The goal is to ask that question from a terminal or through an AI agent and get back a short list of tracks, each with a reason and a way to hear the original moment.
 
-**Status — planning.** This repository contains the product and engineering proposals. There’s no executable to install yet.
+**Status — CLI foundation.** The CLI supports help and version information. Set import and graph queries are planned.
+
+## Try the CLI
+
+Install [rustup](https://rustup.rs/), then run this from the repository root. The repository pins the Rust toolchain.
+
+```sh
+cargo run --locked --bin lattice -- --help
+```
 
 ## How it works in a set
 
