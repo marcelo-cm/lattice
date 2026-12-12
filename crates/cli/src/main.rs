@@ -2,6 +2,7 @@ use std::{env, fs, io::Write, path::PathBuf, process::ExitCode};
 
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
+use lattice_core::graph::Direction;
 use lattice_core::set::SetDocument;
 use lattice_storage::{Import, Library};
 use serde_json::json;
@@ -13,6 +14,29 @@ enum Cli {
     /// Work with DJ set documents.
     #[command(subcommand)]
     Sets(Sets),
+    /// Find selected recordings in saved sets.
+    #[command(subcommand)]
+    Tracks(Tracks),
+    /// Explore consecutive selections in saved sets.
+    #[command(subcommand)]
+    Transitions(Transitions),
+}
+
+#[derive(Subcommand)]
+enum Tracks {
+    /// Search titles, artists and versions. Omit the query to list all tracks.
+    Search {
+        #[arg(default_value = "")]
+        query: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum Transitions {
+    /// What followed this track?
+    From { track_id: String },
+    /// What preceded this track?
+    To { track_id: String },
 }
 
 #[derive(Subcommand)]
@@ -48,7 +72,28 @@ fn library() -> Result<Library> {
     Library::open(&path).with_context(|| format!("cannot open {}", path.display()))
 }
 
-fn run(command: Sets) -> Result<String> {
+fn run(command: Cli) -> Result<String> {
+    match command {
+        Cli::Sets(sets) => run_sets(sets),
+        Cli::Tracks(Tracks::Search { query }) => {
+            let graph = library()?.graph()?;
+            Ok(serde_json::to_string_pretty(&graph.search(&query))?)
+        }
+        Cli::Transitions(command) => {
+            let (id, direction) = match command {
+                Transitions::From { track_id } => (track_id, Direction::From),
+                Transitions::To { track_id } => (track_id, Direction::To),
+            };
+            let graph = library()?.graph()?;
+            let edges = graph
+                .transitions(&id, direction)
+                .with_context(|| format!("unknown track {id}. Run lattice tracks search"))?;
+            Ok(serde_json::to_string_pretty(&edges)?)
+        }
+    }
+}
+
+fn run_sets(command: Sets) -> Result<String> {
     match command {
         Sets::Schema => Ok(SetDocument::schema()?),
         Sets::Validate { file } => {
@@ -99,8 +144,7 @@ fn run(command: Sets) -> Result<String> {
 }
 
 fn main() -> ExitCode {
-    let Cli::Sets(command) = Cli::parse();
-    match run(command) {
+    match run(Cli::parse()) {
         Ok(output) => {
             println!("{output}");
             ExitCode::SUCCESS

@@ -1,0 +1,57 @@
+use std::path::Path;
+
+use anyhow::{Context, Result};
+use lattice_core::graph::Direction;
+use lattice_storage::Library;
+use serde_json::{Value, json};
+
+fn entry(key: &str, title: &str) -> Value {
+    json!({
+        "key": key,
+        "selected": "mix",
+        "candidates": {"mix": {"artists": ["Artist"], "title": title}},
+        "evidence": [{"type": "tracklist", "source": "list"}]
+    })
+}
+
+#[test]
+fn repeated_sequences_keep_both_sources_without_crossing_gaps_or_sets() -> Result<()> {
+    let mut library = Library::open(Path::new(":memory:"))?;
+    let mut gap = entry("gap", "Unconfirmed");
+    gap["selected"] = Value::Null;
+    let mut remix = entry("remix", "A");
+    remix["candidates"]["mix"]["version"] = json!("Club edit");
+    let mut set = json!({
+        "schema_version": 1,
+        "title": "Practice",
+        "primary_source": "list",
+        "sources": {"list": {"type": "tracklist", "url": "https://example.org/1"}},
+        "entries": [entry("a", "A"), entry("b", "B"), gap, remix]
+    });
+    library.import(&set.to_string())?;
+    set["sources"]["list"]["url"] = json!("https://example.org/2");
+    set["entries"] = json!([entry("x", " a "), entry("y", "B")]);
+    library.import(&set.to_string())?;
+
+    let graph = library.graph()?;
+    let tracks = graph.search("");
+    assert_eq!(tracks.len(), 3);
+    let b = tracks.iter().find(|n| n.track.title == "B").context("B")?;
+    let incoming = graph.transitions(&b.id, Direction::To).context("B")?;
+    assert_eq!(incoming.len(), 1);
+    let edge = &incoming[0];
+    assert_eq!(edge.count, 2);
+    assert_ne!(edge.observations[0].set_id, edge.observations[1].set_id);
+    for track in tracks {
+        let outgoing = graph
+            .transitions(&track.id, Direction::From)
+            .context("track")?;
+        if track.id == edge.from.id {
+            assert_eq!(outgoing.len(), 1);
+            assert_eq!(outgoing[0].to.id, b.id);
+        } else {
+            assert!(outgoing.is_empty());
+        }
+    }
+    Ok(())
+}

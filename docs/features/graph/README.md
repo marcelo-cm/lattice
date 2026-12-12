@@ -4,7 +4,25 @@
 
 Answer questions about possible next tracks while keeping the source of each connection visible.
 
-## Example
+## Query the graph
+
+```sh
+lattice tracks search "Pink Diamond"
+lattice transitions from <track-id>
+lattice transitions to <track-id>
+```
+
+Use the track UUID returned by search. Omit the search term to list every selected track. The search matches part of a title, artist, featured artist or version. A known track with no neighbors in the requested direction returns an empty array. An unknown UUID returns an error.
+
+Each directed pair has a count of consecutive appearances and the observations behind it, ordered by set UUID and document position. The most frequent pairs come first. Each observation links both entry keys and listening markers to the original source. Use `lattice sets inspect <set-id>` to check the candidates, evidence and review notes.
+
+## What counts
+
+Only adjacent selected entries in the same set contribute a sequence. An unresolved entry breaks the chain even if it has a candidate. A repeated track contributes each time it appears. The count measures reported order. It cannot tell you whether a DJ blended the tracks or liked the result.
+
+The CLI derives the graph in memory from SQLite on each query, so existing libraries work without reimporting. Portable track IDs group matching title, ordered artist and featured artist credits, version and external IDs. Text comparisons ignore case and repeated whitespace. External IDs must match exactly. A missing artist or title keeps the occurrence separate. These are metadata matches, so mislabeled edits can still group together and inconsistent credits can split a recording.
+
+## Future personal history
 
 Two external sets list A followed by B. A personal session shows A followed by C. Asking what others tried should surface B with both references. Asking what the DJ played should surface C.
 

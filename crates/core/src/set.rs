@@ -56,7 +56,7 @@ pub enum Selection {
     Unresolved,
 }
 
-#[derive(Deserialize, JsonSchema)]
+#[derive(Deserialize, JsonSchema, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Track {
     pub title: String,

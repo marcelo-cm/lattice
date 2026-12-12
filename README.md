@@ -6,7 +6,7 @@ A local-first DJ tool for exploring how tracks connect across sets.
 
 Lattice starts with the transitions you remember, the sets you've played, and the mixes you want to learn from. The goal is to ask that question from a terminal or through an AI agent and get back a short list of tracks, each with a reason and a way to hear the original moment.
 
-**Status — local set library.** The CLI validates, saves and retrieves [set documents](docs/features/set-import/README.md) in SQLite. Graph queries are planned.
+**Status — local track graph.** The CLI validates and saves [set documents](docs/features/set-import/README.md) in SQLite. Search selected tracks and [explore what came before or after them](docs/features/graph/README.md).
 
 ## Try the CLI
 
@@ -18,6 +18,7 @@ cargo run --locked --bin lattice -- sets validate set.json
 cargo run --locked --bin lattice -- sets import set.json
 cargo run --locked --bin lattice -- sets list
 cargo run --locked --bin lattice -- sets inspect 1
+cargo run --locked --bin lattice -- tracks search
 cargo run --locked --bin lattice -- sets export 1 --output transfer.json
 ```
 

@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use anyhow::{Context, Result, anyhow, ensure};
+use lattice_core::graph::Graph;
 use lattice_core::set::{SetDocument, portable_set_id};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::Value;
@@ -123,6 +124,19 @@ impl Library {
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn graph(&self) -> Result<Graph> {
+        let mut graph = Graph::default();
+        let mut query = self
+            .0
+            .prepare("SELECT document FROM sets ORDER BY portable_id")?;
+        let documents = query.query_map([], |row| row.get::<_, String>(0))?;
+        for document in documents {
+            let set = SetDocument::parse(&document?).map_err(anyhow::Error::msg)?;
+            graph.add_set(set).map_err(anyhow::Error::msg)?;
+        }
+        Ok(graph)
     }
 
     pub fn inspect(&self, id: &str) -> Result<String> {

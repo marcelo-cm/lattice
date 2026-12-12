@@ -22,6 +22,8 @@ An agent can find a tracklist using tools outside Lattice. It should be able to 
 | What did the DJ save about this move? | Transitions |
 | Which connections follow from the available evidence? | Graph |
 
+Storage streams saved documents in portable ID order into the [core graph](../features/graph/README.md). The CLI queries that graph without writing derived rows. Each query reads the whole library. Revisit indexing if that becomes slow.
+
 Start with one terminal interface that can return human-readable or structured results. Keep matching and graph rules out of the interface. A separate agent protocol or native client should be able to reuse the same operations.
 
 ## Identity and ownership
