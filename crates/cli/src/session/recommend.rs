@@ -5,7 +5,7 @@ use lattice_core::graph::{Compatibility, Graph, KeyRelation, Suggestion};
 use lattice_core::session::{SessionEvent, SetId};
 use lattice_core::taste::Taste;
 use lattice_core::track::{Asset, Availability};
-use lattice_storage::Library;
+use lattice_storage::{Library, SeratoFrame};
 use serde::Serialize;
 use serde_json::json;
 
@@ -19,6 +19,7 @@ pub(super) struct Engine {
     available: Option<BTreeSet<String>>,
     inventory: Option<BTreeMap<String, Asset>>,
     allow_streaming: bool,
+    live_asset: Option<(String, Asset)>,
 }
 
 #[derive(Serialize)]
@@ -64,10 +65,41 @@ impl Engine {
             available,
             inventory: library.inventory()?,
             allow_streaming: config.allow_streaming,
+            live_asset: None,
         })
     }
 
+    pub(super) fn observe(&mut self, frame: Option<&SeratoFrame>) {
+        if let Some((old, _)) = self.live_asset.take()
+            && let Some(inventory) = &mut self.inventory
+        {
+            inventory.remove(&old);
+        }
+        let Some(frame) = frame else { return };
+        let Some((id, track)) = frame.events.last().and_then(SessionEvent::play) else {
+            return;
+        };
+        let Some(asset) = &frame.current_asset else {
+            return;
+        };
+        if self.metadata(&id.0).is_some() {
+            return;
+        }
+        // Only the current source gets a temporary inventory entry. It cannot
+        // become a future destination merely because it appeared in practice.
+        self.graph.add_standalone(id.0.clone(), track.clone());
+        if let Some(inventory) = &mut self.inventory {
+            inventory.insert(id.0.clone(), asset.clone());
+        }
+        self.live_asset = Some((id.0.clone(), asset.clone()));
+    }
+
     pub(super) fn metadata(&self, id: &str) -> Option<&Asset> {
+        if let Some((current, asset)) = &self.live_asset
+            && current == id
+        {
+            return Some(asset);
+        }
         self.inventory.as_ref()?.get(self.graph.recording_id(id)?)
     }
 

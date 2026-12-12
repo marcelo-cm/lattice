@@ -1,14 +1,17 @@
 use std::io::{self, Write};
 use std::sync::mpsc::RecvTimeoutError;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::Result;
-use lattice_storage::{Library, SeratoFrame};
+use lattice_storage::{Library, SeratoFrame, SeratoObserver};
 use serde_json::json;
 
 use crate::serato::master_path;
+use crate::serato::review;
 
 use super::live;
+use super::midi::Listener;
+use super::practice::Practice;
 use super::recommend::Engine;
 
 const POLL: Duration = Duration::from_secs(1);
@@ -30,13 +33,22 @@ fn display(
     state: &str,
     reason: &str,
     terminal: bool,
-    once: bool,
+    help: &str,
+    panel: &str,
 ) -> Result<()> {
     let events = frame.map_or(&[][..], |f| f.events.as_slice());
     let history = if state == "provisional" { events } else { &[] };
     if terminal {
         let mut source = String::from("Serato · provisional");
-        if let Some(f) = frame {
+        if !panel.is_empty() {
+            source = String::from("Serato");
+            if let Some(f) = frame {
+                source.push_str(&format!(
+                    " · deck {}",
+                    f.deck.replace(char::is_control, " ")
+                ));
+            }
+        } else if let Some(f) = frame {
             let deck = f.deck.replace(char::is_control, " ");
             source.push_str(&format!(" · deck {deck} · entry {}", f.entry_id));
             if state == "gap" || state == "stale" {
@@ -46,12 +58,7 @@ fn display(
         if !reason.is_empty() {
             source.push_str(&format!(" · {}", reason.replace(char::is_control, " ")));
         }
-        let help = if once {
-            "Read only"
-        } else {
-            "Read only · quit / Ctrl-C"
-        };
-        return live::draw(engine, history.iter(), &source, state, help);
+        return live::draw(engine, history.iter(), &source, state, help, panel);
     }
     let mut output = json!(engine.rank(history.iter()));
     output["mode"] = json!("serato");
@@ -77,13 +84,18 @@ fn display(
     Ok(())
 }
 
-pub(super) fn run(library: &Library, terminal: bool, once: bool) -> Result<String> {
+pub(super) fn run(library: &mut Library, terminal: bool, once: bool) -> Result<String> {
     let path = master_path()?;
-    let engine = Engine::load(library, None)?;
+    let mut engine = Engine::load(library, None)?;
     let mut rx = (!once).then(live::input);
     let mut previous = None;
+    let mut observer = SeratoObserver::default();
+    let listener = (terminal && !once).then(Listener::start).flatten();
+    let mut last_panel = String::new();
+    let mut practice = Practice::default();
     loop {
-        let observation = library.observe_serato(&path);
+        let deadline = Instant::now() + POLL;
+        let observation = observer.poll(library, &path);
         let (state, reason) = match &observation {
             Err(error) => ("stale", format!("{error:#}")),
             Ok(None) => ("waiting", "No open played entry".into()),
@@ -103,30 +115,71 @@ pub(super) fn run(library: &Library, terminal: bool, once: bool) -> Result<Strin
                 f.started_at,
                 f.deck,
                 f.title,
-                f.events
+                f.events,
+                f.current_asset
             ])
         });
         let change = (state, reason.clone(), source);
-        if previous.as_ref() != Some(&change) {
-            display(&engine, frame, state, &reason, terminal, once)?;
-            previous = Some(change);
-        }
-        if once {
-            break;
-        }
-        if let Some(input) = &rx {
-            match input.recv_timeout(POLL) {
-                Ok(line) => {
-                    if line?.trim() == "quit" {
-                        break;
-                    }
-                }
-                Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => rx = None,
+        let mut redraw = previous.as_ref() != Some(&change);
+        if redraw {
+            engine.observe(frame);
+            if terminal && !once {
+                practice.observe(&path, frame.filter(|_| state != "stale"));
             }
-        } else {
-            std::thread::sleep(POLL);
+        }
+        previous = Some(change);
+        loop {
+            let panel = listener
+                .as_ref()
+                .map(|device| device.render(observer.decks()))
+                .unwrap_or_default();
+            if redraw || panel != last_panel {
+                let help = if once {
+                    "Read only".to_owned()
+                } else {
+                    practice.help()
+                };
+                display(&engine, frame, state, &reason, terminal, &help, &panel)?;
+                last_panel = panel;
+                redraw = false;
+            }
+            if once {
+                return Ok(String::new());
+            }
+            let mut wait = deadline.saturating_duration_since(Instant::now());
+            if wait.is_zero() {
+                break;
+            }
+            if listener.is_some() {
+                wait = wait.min(Duration::from_millis(60));
+            }
+            if let Some(input) = &rx {
+                match input.recv_timeout(wait) {
+                    Ok(line) => {
+                        match line?.trim() {
+                            "quit" => return Ok(String::new()),
+                            "m" | "mark" if terminal => practice.toggle(),
+                            "end" | "review" if terminal => {
+                                if let Some(draft) = practice.finish() {
+                                    drop(listener);
+                                    return review::review(
+                                        library,
+                                        &draft,
+                                        &practice.marked,
+                                        input.iter(),
+                                    );
+                                }
+                            }
+                            _ => continue,
+                        }
+                        redraw = true;
+                    }
+                    Err(RecvTimeoutError::Timeout) => {}
+                    Err(RecvTimeoutError::Disconnected) => rx = None,
+                }
+            } else {
+                std::thread::sleep(wait);
+            }
         }
     }
-    Ok(String::new())
 }

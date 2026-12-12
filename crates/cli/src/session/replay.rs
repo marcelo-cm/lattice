@@ -59,7 +59,7 @@ fn display(
         if dashboard {
             let title = set.title.replace(char::is_control, " ");
             let source = format!("Replay · {title} · {position}/{total} · {time}");
-            return live::draw(engine, history, &source, state, &format!("{HELP} · stale"));
+            return live::draw(engine, history, &source, state, &format!("{HELP} · stale"), "");
         }
         let mut out = io::stdout().lock();
         let label = step.event.play().map_or_else(

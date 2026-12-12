@@ -50,6 +50,10 @@ Replace the example UUID with one from your library. Listed availability is a ma
 
 ## Live terminal
 
+During `lattice session live --serato`, type `m` and press Return to flag the last transition. Use `end` to [review the captured practice](../../integrations/serato/README.md#practice). Only `save` promotes choices to the graph.
+
+Run `lattice session live --serato` with a DDJ-REV1 connected on macOS and Swift installed. Move each channel fader and the crossfader once to replace the question marks. Deck titles come from open Serato entries, including cues. Only played entries inform recommendations. “Possible overlap” means both faders are up and the crossfader is between endpoints. Audio may be silent. Restart the command after reconnecting the controller. JSON and one-shot reads stay Serato-only.
+
 ```sh
 lattice session live "Example set"
 ```

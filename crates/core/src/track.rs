@@ -14,7 +14,7 @@ pub use matching::{compact, recording_pairs};
 pub struct RecordingId(pub String);
 
 /// A particular recording or edit with its credited artists and identifiers.
-#[derive(Deserialize, JsonSchema, Serialize)]
+#[derive(Clone, Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Track {
     /// Display title.

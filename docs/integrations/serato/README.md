@@ -12,12 +12,41 @@ During practice, follow Serato without starting a manual session.
 lattice session live --serato
 ```
 
-The watcher reads committed history once per second. It uses the latest open played entry in the newest session. During overlap this may differ from what the crowd hears. The library and preferences are a launch snapshot. Restart after syncing. Type `quit` or press Ctrl-C to stop. Pipe output for JSON lines on changes or add `--once` for one frame.
+The watcher reads committed history once per second. If deck 2 was loaded first but marked played later, it becomes current when that change arrives. Closing deck 1 then leaves deck 2 current. This tracks the order Serato reports plays, which can differ from what the crowd hears.
 
-- **Provisional** means an exact recording match. The normal session filters apply.
-- **Gap** means identity or order is uncertain, or processing is pending. No suggestions cross this gap.
+The watcher remembers this order in memory for one session. At startup, after a restart, with `--once` or for several new plays in one poll, only source timestamps are available to order those entries. Equal starts within a poll remain ambiguous. The ten-minute cutoff still uses the source timestamp. Closed-session imports use the original history order.
+
+Recommendations use the library and preferences from launch. Restart after syncing. Pipe output for JSON lines on changes or add `--once` for one frame. Both skip capture.
+
+- **Provisional** means a saved match or an exact source copy. A new play gets a temporary `serato:` ID only when asset ID, portable locator, title, artist and remixer agree with a usable audio asset. It can supply BPM and key even during processing. The watcher never persists this ID or offers a temporary play as a future pick. Sync the catalog for compatibility suggestions.
+- **Gap** means identity or order is uncertain, including pending rows without a verified copy. No suggestions cross this gap.
 - **Waiting** means there is no current open play.
 - **Stale** suppresses suggestions on read failure, future timestamps or a start over ten minutes ago. This conservative cutoff also affects long tracks. Switch to manual input if needed.
+
+### Practice
+
+In the continuous terminal, capture starts at the first fresh current play. Older history stays out of the draft. Lattice follows observed order within one Serato session, including unresolved positions as gaps. Loaded cues alone never count.
+
+1. After a mix, type `m` and press Return to mark the latest identified pair. Repeat on the same pair to unmark that attempt. The terminal shows both titles. Marks leave ranking and ratings unchanged.
+2. Type `end` and press Return to stop watching and review. A mark on any attempt preselects its direction once. Type row numbers to change your choices.
+3. Type `save` to promote only checked transitions into the active Lattice library. The command exits. Launch live again to use the updated graph.
+
+The draft and marks live in memory. Closing the window, pressing Ctrl-C or typing `quit` discards them. Serato history is untouched. For a reusable file, export a range separately as described below.
+
+By default the watcher leaves your graph untouched. Use the session ID and inclusive first and last entry IDs from live JSON to save a draft, even during an open session. A pair of adjacent plays works for a single transition. The draft uses Serato start order and includes all played rows between the endpoints. Review the order before importing.
+
+```sh
+lattice serato practice 7 11 18 > practice.json
+lattice sets validate practice.json
+```
+
+Run `lattice serato review practice.json` to choose transitions. Type row numbers separated by spaces and press Return to toggle them. Use `all` or `none` to change the whole selection. A check mark means already saved and a dash means unresolved. Type `quit` to discard your selection or `save` to add it as personal observations without ratings.
+
+Review groups the same two recordings in the same direction. A ×5 badge means five attempts in this draft. The first supplies the evidence when you save. Reverse moves have their own rows. Unresolved plays break the sequence. A repeat in another draft from the same Serato session is already saved, even if the entry numbers differ. A new Serato session can contribute another observation.
+
+Only consecutive selected plays are saved together. Skipped rows and redundant attempts never create shortcuts. The original draft retains every attempt. Review checks saved entry bindings after corrections and merges. Overlapping practice and full-history imports for the same Serato session fail atomically in either order. Reimporting the identical document remains safe. A complete performance can still contain repeated moves.
+
+### Completed history
 
 After Serato closes a session, list it, preview the sequence and explicitly save it. Replace 7 with the listed ID.
 
@@ -48,12 +77,18 @@ Search returns up to 100 matches. IDs belong to this snapshot. Check them after 
 
 - `lattice serato add 42` admits one selected asset.
 - `lattice serato import-crate 7` admits identified members of one static crate (type 1). Smart crates and streaming playlists are outside this cut.
-- `lattice session play asset:42` confirms a real play in an active manual session. Undo withdraws eligibility based solely on that play. The log keeps the ID for audit.
+- `lattice session play asset:42` confirms a real play in an active manual session. Undo or closing as practice withdraws eligibility based solely on that play. The log keeps the ID for audit. Explicit additions and personal imports keep their own eligibility.
 - Sync, browsing and replay alone add no candidates. Adding or importing a crate creates no observations. The selected pool persists independently of the cache.
 
 After sync, session recommendations default to readable local files. A local copy wins over streaming. Missing, corrupt, stale and unrecognized locations are excluded. File checks run when the engine loads, including manual refresh. Restart a replay after changes. Readability cannot prove decoding or Stems readiness.
 
 For streaming, add `"allow_streaming": true` to the existing Lattice config. Stream availability remains unverified. No service login is required by Lattice. The optional `available_recordings` list further restricts both types of choice.
+
+## Repeated guest credits
+
+Serato sometimes includes the same guest twice. For example, with artists `Example DJ, Guest`, Lattice reads `Intro (feat. Guest)` as `Intro` and keeps both artists in order. The trailing credit must name a non-primary artist in full, ignoring case. Unlisted guests, remix labels and the remixer field stay intact.
+
+Catalog sync, live observation and history preview/import share this rule. Run `lattice serato sync` again to refresh a previously cached catalog. Existing recordings and saved sets stay unchanged. If a previously imported set differs after normalization, the immutable importer reports a conflict.
 
 ## Evidence from DJ Lite 5.2.0
 

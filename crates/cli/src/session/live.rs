@@ -33,6 +33,7 @@ pub(super) fn draw<'a>(
     source: &str,
     state: &str,
     help: &str,
+    panel: &str,
 ) -> Result<()> {
     let mut recent = history.clone().rev();
     let current = recent.next().and_then(SessionEvent::play);
@@ -41,6 +42,9 @@ pub(super) fn draw<'a>(
         write!(out, "\x1b[H\x1b[J")?;
     }
     writeln!(out, "  LATTICE    {source}    /    {state}\n")?;
+    if !panel.is_empty() {
+        writeln!(out, "{panel}\n")?;
+    }
     let previous: Vec<_> = recent.take(3).collect();
     if !previous.is_empty() {
         writeln!(out, "  RECENT")?;
@@ -69,7 +73,9 @@ pub(super) fn draw<'a>(
     } else {
         writeln!(out, "    No confirmed recording")?;
     }
-    if state == "stale" {
+    if state == "stale" && !panel.is_empty() {
+        writeln!(out, "\n  Waiting for a fresh Serato play.")?;
+    } else if state == "stale" {
         writeln!(
             out,
             "\n  Input stale · confirm the current position to resume suggestions."
@@ -112,7 +118,7 @@ pub(super) fn manual(library: &mut Library, terminal: bool) -> Result<String> {
         let state = if stale { "stale" } else { "manual" };
         if terminal {
             let source = format!("Session {} · {} plays", session.id.0, session.play_count());
-            draw(&engine, history, &source, state, HELP)?;
+            draw(&engine, history, &source, state, HELP, "")?;
         } else {
             let (current, previous) = session.focus();
             let mut frame = json!(engine.rank(history));

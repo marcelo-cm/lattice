@@ -1,5 +1,7 @@
 mod live;
+mod midi;
 mod observe;
+mod practice;
 mod recommend;
 mod replay;
 
@@ -71,7 +73,26 @@ enum Command {
 }
 
 impl Args {
+    fn terminal(&self) -> bool {
+        self.format.as_ref().map_or_else(
+            || io::stdout().is_terminal(),
+            |f| matches!(f, Format::Terminal),
+        )
+    }
+
     pub fn uses_snapshot(&self) -> bool {
+        if matches!(
+            self.command,
+            Command::Live {
+                serato: true,
+                once: false,
+                ..
+            }
+        ) && self.terminal()
+        {
+            // End-of-practice review must commit to the chosen library on save.
+            return false;
+        }
         matches!(
             self.command,
             Command::Live { serato: true, .. }
@@ -82,10 +103,7 @@ impl Args {
     }
 
     pub fn run(self, library: &mut Library) -> Result<String> {
-        let terminal = self.format.map_or_else(
-            || io::stdout().is_terminal(),
-            |f| matches!(f, Format::Terminal),
-        );
+        let terminal = self.terminal();
         let session = match self.command {
             Command::Live {
                 serato: true, once, ..

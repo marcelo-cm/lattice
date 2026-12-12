@@ -1,3 +1,5 @@
+pub(crate) mod review;
+
 use std::{env, path::PathBuf};
 
 use anyhow::{Context, Result};
@@ -8,6 +10,10 @@ use lattice_storage::Library;
 pub enum Command {
     /// List Serato sessions or preview a completed session without saving.
     History { id: Option<i64> },
+    /// Print a practice set between two played entry IDs without saving it.
+    Practice { session: i64, first: i64, last: i64 },
+    /// Review a practice JSON file and keep selected transitions.
+    Review { file: PathBuf },
     /// Import one completed performance as personal history.
     ImportHistory { id: i64 },
     /// Replace cached metadata from the local master database or a snapshot.
@@ -37,6 +43,7 @@ pub(crate) fn master_path() -> Result<PathBuf> {
 impl Command {
     pub fn run(self, open: impl FnOnce() -> Result<Library>) -> Result<String> {
         let value = match self {
+            Self::Review { file } => return review::run(&mut open()?, &file),
             Self::Sync { path } => {
                 let path = match path {
                     Some(path) => path,
@@ -45,6 +52,11 @@ impl Command {
                 open()?.sync_serato(&path)?
             }
             Self::History { id } => Library::serato_history(&master_path()?, id)?,
+            Self::Practice {
+                session,
+                first,
+                last,
+            } => Library::serato_practice(&master_path()?, session, first, last)?,
             Self::ImportHistory { id } => {
                 use lattice_storage::Import;
                 let (status, set, uuid) = match open()?.import_history(&master_path()?, id)? {
