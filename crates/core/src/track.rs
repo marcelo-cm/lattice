@@ -28,7 +28,7 @@ pub struct Track {
 /// One identified recording and its occurrence count in the graph.
 #[derive(Serialize)]
 pub struct Node {
-    /// Identifier for this object.
+    /// Permanent recording UUID in this library.
     pub id: String,
     /// Recording metadata.
     #[serde(flatten)]
@@ -44,7 +44,13 @@ pub(crate) fn normalize(text: &str) -> String {
         .to_lowercase()
 }
 
-pub(crate) fn track_id(track: &Track, set_id: &str, entry_key: &str) -> serde_json::Result<String> {
+/// Allocate a permanent ID independent of the source metadata.
+pub fn new_recording_id() -> String {
+    Uuid::new_v4().to_string()
+}
+
+/// Exact import match key, also the recording UUID used before library version 4.
+pub fn match_key_v1(track: &Track, set_id: &str, entry_key: &str) -> serde_json::Result<String> {
     let artists: Vec<_> = track.artists.iter().map(|a| normalize(a)).collect();
     let featured: Vec<_> = track
         .featured_artists

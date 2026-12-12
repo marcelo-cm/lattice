@@ -8,7 +8,7 @@ use serde::Serialize;
 use crate::set::{Selection, SetDocument, SetOrigin, portable_set_id};
 use crate::taste::{EdgeWeight, Taste};
 pub use crate::track::Node;
-use crate::track::{normalize, track_id};
+use crate::track::normalize;
 
 /// Tracks and the directed sequences supported by imported evidence.
 #[derive(Default)]
@@ -300,8 +300,12 @@ impl Graph {
         if exact.is_empty() { matches } else { exact }
     }
 
-    /// Add consecutive selected entries without bridging unresolved positions.
-    pub fn add_set(&mut self, set: SetDocument) -> Result<(), String> {
+    /// Add selected entries using the library's (entry, candidate) recording bindings.
+    pub fn add_set(
+        &mut self,
+        set: SetDocument,
+        mut bindings: BTreeMap<(String, String), String>,
+    ) -> Result<(), String> {
         let source = set
             .sources
             .get(&set.primary_source)
@@ -313,11 +317,16 @@ impl Graph {
                 previous = None;
                 continue;
             };
-            let Some(track) = entry.candidates.remove(&key) else {
-                previous = None;
-                continue;
-            };
-            let id = track_id(&track, &set_id, &entry.key).map_err(|e| e.to_string())?;
+            let track = entry
+                .candidates
+                .remove(&key)
+                .ok_or("missing selected candidate")?;
+            let id = bindings.remove(&(entry.key.clone(), key)).ok_or_else(|| {
+                format!(
+                    "missing recording binding for set {set_id}, entry {}",
+                    entry.key
+                )
+            })?;
             let node = self.tracks.entry(id.clone()).or_insert_with(|| Node {
                 id: id.clone(),
                 track,
@@ -347,6 +356,9 @@ impl Graph {
                 });
             }
             previous = Some((id, position));
+        }
+        if !bindings.is_empty() {
+            return Err(format!("unexpected recording bindings for set {set_id}"));
         }
         Ok(())
     }

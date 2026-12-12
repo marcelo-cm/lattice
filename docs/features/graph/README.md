@@ -100,7 +100,7 @@ Each directed pair has a count of consecutive appearances and the observations b
 
 Only adjacent selected entries in the same set contribute a sequence. An unresolved entry breaks the chain even if it has a candidate. A repeated track contributes each time it appears. The count measures reported order. It cannot tell you whether a DJ blended the tracks or liked the result.
 
-The CLI derives the graph in memory from SQLite on each query, so existing libraries work without reimporting. Portable track IDs group matching title, ordered artist and featured artist credits, version and external IDs. Text comparisons ignore case and repeated whitespace. External IDs must match exactly. A missing artist or title keeps the occurrence separate. These are metadata matches, so mislabeled edits can still group together and inconsistent credits can split a recording.
+The CLI derives the graph in memory from SQLite on each query. It reads each selected entry's [saved recording ID](../track-identity/README.md). Older libraries migrate on open without reimporting. Independently importing set documents on another device can assign different UUIDs and change the order of tied results.
 
 ## Future personal history
 

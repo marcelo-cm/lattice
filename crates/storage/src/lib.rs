@@ -1,6 +1,7 @@
 //! Local persistence for Lattice.
 #![deny(missing_docs)]
 
+mod recordings;
 mod taste;
 
 use std::path::Path;
@@ -40,11 +41,16 @@ impl Library {
     /// Open a library and apply pending schema migrations.
     pub fn open(path: &Path) -> Result<Self> {
         let mut db = Connection::open(path)?;
+        db.pragma_update(None, "foreign_keys", true)?;
         let version: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         match version {
-            0..=2 => {
+            0..=3 => {
                 let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
                 let current: i64 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+                ensure!(
+                    (0..=4).contains(&current),
+                    "unsupported library version {current}"
+                );
                 if current == 0 {
                     Self::migrate_v1(&tx)?;
                 }
@@ -54,9 +60,12 @@ impl Library {
                 if current < 3 {
                     Self::migrate_v3(&tx)?;
                 }
+                if current < 4 {
+                    recordings::migrate_v4(&tx)?;
+                }
                 tx.commit()?;
             }
-            3 => {}
+            4 => {}
             _ => anyhow::bail!("unsupported library version {version}. Update Lattice first."),
         }
         Ok(Self(db))
@@ -125,6 +134,7 @@ impl Library {
             params![url, input, portable_id],
         )?;
         let id = tx.last_insert_rowid();
+        recordings::bind_new_set(&tx, id, &portable_id, &set)?;
         tx.commit()?;
         Ok(Import::Added(id, portable_id))
     }
@@ -153,11 +163,20 @@ impl Library {
         let mut graph = Graph::default();
         let mut query = self
             .0
-            .prepare("SELECT document FROM sets ORDER BY portable_id")?;
-        let documents = query.query_map([], |row| row.get::<_, String>(0))?;
+            .prepare("SELECT id, document FROM sets ORDER BY portable_id")?;
+        let documents = query.query_map([], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+        })?;
+        let mut bindings = self.0.prepare(
+            "SELECT entry_key, candidate_key, recording_id FROM entry_bindings WHERE set_id = ?1",
+        )?;
         for document in documents {
-            let set = SetDocument::parse_saved(&document?).map_err(anyhow::Error::msg)?;
-            graph.add_set(set).map_err(anyhow::Error::msg)?;
+            let (id, input) = document?;
+            let set = SetDocument::parse_saved(&input).map_err(anyhow::Error::msg)?;
+            let ids = bindings
+                .query_map([id], |row| Ok(((row.get(0)?, row.get(1)?), row.get(2)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            graph.add_set(set, ids).map_err(anyhow::Error::msg)?;
         }
         Ok(graph)
     }

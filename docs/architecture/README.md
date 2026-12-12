@@ -15,7 +15,7 @@ lattice ──▶ lattice-storage        graph ──▶ taste ──▶ track
                                      └─────────────────┘
 ```
 
-The track module owns recording metadata, stable identity and normalization. Taste evaluates credits and ratings. Graph derives observed sequences and routes. The existing `transitions` command reports observed sequences. A sequence alone cannot establish the mixing technique.
+The track module owns recording metadata, ID allocation and exact matching. Storage persists [recording bindings](../features/track-identity/README.md). Taste evaluates credits and ratings. Graph derives observed sequences and routes from saved bindings. A sequence alone cannot establish the mixing technique.
 
 SQLite stores each validated set as one JSON document with a unique primary source URL. A transaction covers the duplicate check and insertion. The diagram includes future clients and source adapters.
 
@@ -51,8 +51,8 @@ SQLite tracks the library version in `user_version`, independently of the JSON s
 
 Migration 2 adds artist blocks and track ratings. Migration 3 stores optional ratings and notes keyed by the ordered pair of recording UUIDs. Scores are derived at query time. Set exports omit personal feedback.
 
-Migration 2 adds artist blocks and recording ratings. Older clients must upgrade to reopen this library. Imported set documents stay unchanged.
+Migration 4 freezes existing recording UUIDs, indexes selected entries and adds recording foreign keys to ratings and directional preferences. New recordings receive UUIDv4 IDs. Metadata match keys are used only during import and migration. A graph query reads the bindings and original documents in one SQLite read snapshot.
 
-## Open questions
+## Proposed changes
 
-- How can a correction replace a match while retaining the original claim?
+The [data model proposal](data-model.md) covers permanent recording IDs, reversible corrections and migration checks. The [research](data-research.md) explains which catalog and matching conventions apply to DJ sets.
