@@ -54,6 +54,8 @@ Migration 2 adds artist blocks and track ratings. Migration 3 stores optional ra
 
 Migration 4 freezes existing recording UUIDs, indexes selected entries and adds recording foreign keys to ratings and directional preferences. New recordings receive UUIDv4 IDs. Metadata match keys are used only during import and migration. A graph query reads the bindings and original documents in one SQLite read snapshot.
 
+Migration 5 adds [identity decisions](../features/track-identity/README.md#review-identity-decisions). Active recording redirects project preferences through SQLite views and combine nodes when loading the graph. The original entry bindings stay intact. Doctor checks raw match keys before applying decisions to expected graph endpoints.
+
 ## Proposed changes
 
 The [data model proposal](data-model.md) covers permanent recording IDs, reversible corrections and migration checks. The [research](data-research.md) explains which catalog and matching conventions apply to DJ sets.

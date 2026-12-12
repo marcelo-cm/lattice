@@ -2,6 +2,7 @@
 #![deny(missing_docs)]
 
 mod doctor;
+mod identity;
 mod recordings;
 mod taste;
 
@@ -48,11 +49,11 @@ impl Library {
         db.pragma_update(None, "foreign_keys", true)?;
         let version: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         match version {
-            0..=3 => {
+            0..=4 => {
                 let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
                 let current: i64 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))?;
                 ensure!(
-                    (0..=4).contains(&current),
+                    (0..=5).contains(&current),
                     "unsupported library version {current}"
                 );
                 if current == 0 {
@@ -67,9 +68,12 @@ impl Library {
                 if current < 4 {
                     recordings::migrate_v4(&tx)?;
                 }
+                if current < 5 {
+                    identity::migrate(&tx)?;
+                }
                 tx.commit()?;
             }
-            4 => {}
+            5 => {}
             _ => anyhow::bail!("unsupported library version {version}. Update Lattice first."),
         }
         Ok(Self(db))
@@ -164,24 +168,32 @@ impl Library {
 
     /// Derive the graph from the saved set documents.
     pub fn graph(&self) -> Result<Graph> {
+        let snapshot = self.0.unchecked_transaction()?;
+        Self::load_graph(&snapshot)
+    }
+
+    fn load_graph(db: &Connection) -> Result<Graph> {
         let mut graph = Graph::default();
-        let mut query = self
-            .0
-            .prepare("SELECT id, document FROM sets ORDER BY portable_id")?;
+        let aliases = identity::aliases(db)?;
+        let mut query = db.prepare("SELECT id, document FROM sets ORDER BY portable_id")?;
         let documents = query.query_map([], |row| {
             Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
         })?;
-        let mut bindings = self.0.prepare(
+        let mut bindings = db.prepare(
             "SELECT entry_key, candidate_key, recording_id FROM entry_bindings WHERE set_id = ?1",
         )?;
         for document in documents {
             let (id, input) = document?;
-            let set = SetDocument::parse_saved(&input).map_err(anyhow::Error::msg)?;
+            let mut set = SetDocument::parse_saved(&input).map_err(anyhow::Error::msg)?;
+            identity::apply_aliases(&aliases, &mut set);
             let ids = bindings
                 .query_map([id], |row| Ok(((row.get(0)?, row.get(1)?), row.get(2)?)))?
                 .collect::<rusqlite::Result<_>>()?;
             graph.add_set(set, ids).map_err(anyhow::Error::msg)?;
         }
+        graph
+            .redirect(identity::redirects(db)?)
+            .map_err(anyhow::Error::msg)?;
         Ok(graph)
     }
 

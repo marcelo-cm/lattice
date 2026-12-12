@@ -85,6 +85,7 @@ impl Taste {
             .artists
             .iter()
             .chain(&node.track.featured_artists)
+            .chain(&node.merged_credits)
             .filter(|name| self.blocked_artists.contains(&artist_key(name)))
             .map(String::as_str)
             .collect()

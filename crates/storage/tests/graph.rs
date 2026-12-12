@@ -16,6 +16,56 @@ fn entry(key: &str, title: &str) -> Value {
 }
 
 #[test]
+fn preview_merge_and_undo_preserve_evidence_and_preferences() -> Result<()> {
+    let mut library = Library::open(Path::new(":memory:"))?;
+    for (name, tracks) in [("first", ["A", "X", "C"]), ("second", ["B", "Y", "C"])] {
+        let set = json!({
+            "schema_version":1,"title":name,"primary_source":"list",
+            "sources":{"list":{"type":"tracklist","url":format!("https://example.org/{name}")}},
+            "entries": tracks.map(|t|entry(t,t))
+        });
+        library.import(&set.to_string())?;
+    }
+    let raw = library.inspect("1")?;
+    let graph = library.graph()?;
+    let x = &graph.resolve("X")[0].id;
+    let y = &graph.resolve("Y")[0].id;
+    let c = &graph.resolve("C")[0].id;
+    library.note_move(x, c, "loop intro")?;
+    library.note_move(y, c, "cut")?;
+    assert!(library.merge(x, y, "check").is_err());
+    library.clear_move(y, c)?;
+    let preview = library.preview_merge(x, y)?;
+    assert_eq!(preview["pairs"]["after"], 3);
+    assert!(library.identity_history()?.is_empty());
+    let result = library.merge(x, y, "same edit")?;
+    let merged = library.graph()?;
+    assert_eq!(merged.resolve(x)[0].id, *y);
+    let edges = merged.transitions(x, Direction::From).context("redirect")?;
+    assert_eq!(edges[0].count, 2);
+    assert_eq!(edges[0].stats.imported.rate, Some(1.0));
+    assert_eq!(
+        library
+            .taste()?
+            .preference(y, c)
+            .context("projected")?
+            .note
+            .as_deref(),
+        Some("loop intro")
+    );
+    assert!(library.merge(y, x, "cycle").is_err());
+    library.undo_identity(
+        result["decision_id"].as_i64().context("id")?,
+        "different ending",
+    )?;
+    assert_eq!(library.graph()?.search("").len(), 5);
+    assert!(library.taste()?.preference(x, c).is_some());
+    assert!(library.taste()?.preference(y, c).is_none());
+    assert_eq!(library.inspect("1")?, raw);
+    Ok(())
+}
+
+#[test]
 fn repeated_sequences_keep_both_sources_without_crossing_gaps_or_sets() -> Result<()> {
     let mut library = Library::open(Path::new(":memory:"))?;
     let mut gap = entry("gap", "Unconfirmed");

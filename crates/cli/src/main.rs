@@ -1,6 +1,7 @@
 mod config;
 mod doctor;
 mod graph;
+mod identity;
 mod next;
 mod taste;
 
@@ -17,6 +18,9 @@ use serde_json::json;
 #[derive(Parser)]
 #[command(name = "lattice", version)]
 enum Cli {
+    /// Review and undo local performer aliases and recording decisions.
+    #[command(subcommand)]
+    Identity(identity::Command),
     /// Audit the full library without modifying it.
     Doctor(doctor::Query),
     /// Show a track and nearby connections in both directions.
@@ -159,6 +163,7 @@ fn library() -> Result<Library> {
 
 fn run(command: Cli) -> Result<(String, ExitCode)> {
     let output = match command {
+        Cli::Identity(command) => command.run(&library_path()?),
         Cli::Doctor(query) => return query.run(&library_path()?),
         Cli::Graph(query) => query.render(&library()?),
         Cli::Path(query) => query.render(&library()?),

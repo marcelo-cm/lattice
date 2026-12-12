@@ -7,7 +7,7 @@ use lattice_core::track::match_key_v1;
 use rusqlite::backup::{Backup, StepResult};
 use rusqlite::{Connection, OpenFlags};
 
-use crate::Library;
+use crate::{Library, identity};
 
 impl Library {
     /// Audit a read-only SQLite snapshot. Pending migrations run only on the copy.
@@ -20,7 +20,14 @@ impl Library {
     }
 }
 
-fn inspect(path: &Path, audit: &mut Audit) -> Result<()> {
+impl Library {
+    /// Open an isolated copy for read-only inspection, including pending migrations.
+    pub fn snapshot(path: &Path) -> Result<Self> {
+        snapshot(path, &mut Audit::default())
+    }
+}
+
+fn snapshot(path: &Path, audit: &mut Audit) -> Result<Library> {
     let source = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .with_context(|| format!("cannot read {}", path.display()))?;
     let mut db = Connection::open_in_memory()?;
@@ -36,8 +43,15 @@ fn inspect(path: &Path, audit: &mut Audit) -> Result<()> {
     );
     let status: String = db.query_row("PRAGMA integrity_check", [], |row| row.get(0))?;
     ensure!(status == "ok", "SQLite integrity check failed: {status}");
-    let library = Library::initialize(db)?;
+    Library::initialize(db)
+}
+
+fn inspect(path: &Path, audit: &mut Audit) -> Result<()> {
+    let library = snapshot(path, audit)?;
     let db = &library.0;
+    let aliases = identity::aliases(db)?;
+    let redirects = identity::redirects(db)?;
+    let rejected = identity::rejections(db)?;
     let mut check = db.prepare("PRAGMA foreign_key_check")?;
     let mut rows = check.query([])?;
     while let Some(row) = rows.next()? {
@@ -71,7 +85,8 @@ fn inspect(path: &Path, audit: &mut Audit) -> Result<()> {
         let url: String = row.get(2)?;
         let input: String = row.get(3)?;
         match SetDocument::parse_saved(&input) {
-            Ok(set) => {
+            Ok(mut set) => {
+                identity::apply_aliases(&aliases, &mut set);
                 let mut ids = std::collections::BTreeMap::new();
                 let mut keys = std::collections::BTreeMap::new();
                 let mut links = bindings.query([id])?;
@@ -95,6 +110,11 @@ fn inspect(path: &Path, audit: &mut Audit) -> Result<()> {
                         );
                     }
                 }
+                for id in ids.values_mut() {
+                    if let Some(target) = redirects.get(id) {
+                        id.clone_from(target);
+                    }
+                }
                 audit.inspect_set(&uuid, &url, &set, &ids);
             }
             Err(reason) => audit.flag(Rule::Source, format!("Set {id} · {reason}"), vec![uuid]),
@@ -102,7 +122,7 @@ fn inspect(path: &Path, audit: &mut Audit) -> Result<()> {
     }
     if audit.errors() == 0 {
         match library.graph() {
-            Ok(graph) => audit.inspect_graph(&graph),
+            Ok(graph) => audit.inspect_graph(&graph, &rejected),
             Err(error) => audit.flag(Rule::Binding, format!("{error:#}"), vec![]),
         }
     }

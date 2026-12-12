@@ -14,6 +14,8 @@ Doctor opens the configured database read-only and copies it to memory using SQL
 
 ## Reading the report
 
+Doctor applies [local identity decisions](../track-identity/README.md#review-identity-decisions) when grouping performers, comparing recording pairs and checking graph observations. Undo restores the earlier interpretation.
+
 Exit 0 means the audit finished without errors. Warnings also cause exit 1 with `--strict`. Errors and incomplete audits always return 1. Read JSON from stdout even on failure. `source_version` describes the original file. When `complete` is false, treat coverage as partial and resolve errors before drawing conclusions from totals.
 
 Coverage counts selected entries with version labels and external IDs, including repeated appearances. Subtract selected from entries to count unresolved positions. A gap breaks adjacency. Missing optional metadata alone is informational.

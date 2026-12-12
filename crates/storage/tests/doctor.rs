@@ -35,6 +35,17 @@ fn doctor_distinguishes_review_from_corruption_without_writing() -> Result<()> {
     );
     assert_eq!(audit.findings[1].ids.len(), 2);
     assert_eq!(before, std::fs::read(&path)?);
+    let mut library = Library::open(&path)?;
+    let alias = library.alias("@djone", "DJ One", "Verified credit")?;
+    let ids = &audit.findings[1].ids;
+    let rejected = library.reject(&ids[0], &ids[1], "Different edits")?;
+    assert!(Library::doctor(&path).findings.is_empty());
+    assert!(library.merge(&ids[1], &ids[0], "Reversed").is_err());
+    library.undo_identity(rejected, "Recheck edit")?;
+    library.undo_identity(alias, "Recheck spelling")?;
+    assert_eq!(Library::doctor(&path).findings.len(), 2);
+    assert_eq!(library.identity_history()?.len(), 2);
+    drop(library);
     let db = Connection::open(&path)?;
     db.execute(
         "DELETE FROM entry_bindings WHERE entry_key='b' AND set_id=1",

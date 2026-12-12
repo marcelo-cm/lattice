@@ -1,6 +1,6 @@
 # Recording identity and graph integrity
 
-**Implemented in SQLite v4** · Permanent recording IDs, selected entry bindings and preference foreign keys. The wider revision, correction and provider model below remains proposed. [Current storage](README.md) · [Research](data-research.md) · [Optional Spotify access](../integrations/spotify/README.md)
+**Implemented through SQLite v5** · Permanent recording IDs, selected entry bindings, preference foreign keys and [reversible identity decisions](../features/track-identity/README.md#review-identity-decisions). The wider revision, occurrence correction and provider model below remains proposed. [Current storage](README.md) · [Research](data-research.md) · [Optional Spotify access](../integrations/spotify/README.md)
 
 A DJ corrects a missing featured credit. Their favorite move should still work tomorrow. If the correction identifies a different edit, the old cue note must stay attached to the original edit.
 
@@ -80,4 +80,4 @@ Compute counts before filtering. Keep scores, path results and recommendations d
 | CI with synthetic libraries | Correct one occurrence without touching its neighbors in other sets. Merge then undo. Reimport. Rebuild twice. Compare edge multisets, preferences and IDs. Include a repeated move, gap, planned set, two DJs sharing a name and two edits sharing an intro. |
 | Graph arithmetic | Pair counts sum to known successors per origin. Rates sum to one within rounding tolerance when opportunities exist, otherwise rates are null. Personal exclusions leave full-history counts intact. |
 
-**Next decision.** Change how newly ambiguous matches are handled after the review workflow exists. Exact matching remains in place. Revision history, merge decisions, provider adapters and a portable backup command are future work.
+**Next decision.** Exact import matching remains in place. Revision history, single-entry corrections, provider adapters and a portable backup command are future work.

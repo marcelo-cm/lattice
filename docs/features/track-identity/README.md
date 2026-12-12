@@ -18,8 +18,29 @@ On first open, older libraries keep their v1 UUIDs and preference targets. Migra
 
 To move a library between Macs, quit Lattice and use a consistent SQLite backup of the whole library. A single set export retains source evidence and set identity only. A fresh library can assign different recording UUIDs to identical documents.
 
+## Review identity decisions
+
+Two listings may credit the same DJ differently or omit a featured artist. Start with `lattice doctor --format json`. ART001 lists set UUIDs. REC002 lists recording UUIDs. Use recording UUIDs for preview, merge and reject. All identity commands return JSON.
+
+```sh
+lattice identity alias "@djone" "DJ One" --reason "Verified the performer credit"
+lattice identity preview "$source" "$keep"
+lattice identity merge "$source" "$keep" --reason "Compared both recordings and their outros"
+lattice identity history
+lattice identity undo 2 --reason "Found a different ending"
+lattice identity reject "$source" "$keep" --reason "Different endings"
+```
+
+Replace the shell variables with active recording UUIDs and the undo number with the returned decision ID. Preview and history use a read-only snapshot. The first write upgrades the library if needed. Keep a backup before upgrading. Reasons must be nonempty. Decisions and UTC timestamps live in this library and stay out of set exports.
+
+- **Alias** maps one existing set performer spelling to a preferred name across imported and future sets. Matching ignores case and repeated whitespace. This affects derived credits, credit counts and doctor. Track artists, artist blocks and original documents stay intact.
+- **Reject** marks two recordings as distinct in both directions. Doctor skips that pair. Undo the rejection before reconsidering a merge.
+- **Preview** compares the full graph before personal filters. Inspect affected sets and edges, recording counts, saved preferences and conflicts. The route totals count ordered pairs of distinct endpoints outside the two recordings. Up to five examples show the shortest resulting routes first. An absent prior route is shown as null. A shortcut alone cannot establish a match.
+- **Merge** projects the first UUID onto the second. The second recording supplies display metadata. Both UUIDs resolve, artist blocks cover both sets of credits, and every observation keeps its source. The operation recomputes impact inside its transaction. A competing rating or two saved preferences for the same resulting move block the merge even if their text agrees. Review both before choosing which to keep.
+- **Undo** retires an active decision and records the reason. Updating a projected preference edits its original row. A new preference belongs to the kept UUID. Undo preserves later edits. Multiple sources can point to one target. Undo incoming links before redirecting that target elsewhere. Chains and cycles are refused.
+
 ## Open question
 
-The [proposed identity model](../../architecture/data-model.md) separates entry corrections from recording merges. See the [evidence review](../../architecture/data-research.md) for candidate matching and abstention.
+The [identity model](../../architecture/data-model.md) separates future single-entry corrections from library-wide merges. See the [evidence review](../../architecture/data-research.md) for candidate matching and abstention.
 
 Which identifiers can safely establish a match without asking the DJ?

@@ -21,29 +21,41 @@ impl Library {
 
     /// Rate one direction without replacing its note.
     pub fn rate_move(&self, from: &str, to: &str, rating: Rating) -> Result<()> {
-        self.0.execute(
-            "INSERT INTO transition_preferences (from_id, to_id, liked) VALUES (?1, ?2, ?3)
+        let changed = self.0.execute(
+            "INSERT INTO transition_preferences (from_id, to_id, liked)
+             SELECT coalesce(p.from_id,a.canonical),coalesce(p.to_id,b.canonical),?3
+             FROM recording_targets a CROSS JOIN recording_targets b
+             LEFT JOIN effective_moves p ON p.start=a.canonical AND p.end_id=b.canonical
+             WHERE a.id=?1 AND b.id=?2
              ON CONFLICT(from_id, to_id) DO UPDATE SET liked = excluded.liked",
             params![from, to, matches!(rating, Rating::Like)],
         )?;
+        ensure!(changed == 1, "unknown recording in transition");
         Ok(())
     }
 
     /// Replace the note without changing the rating.
     pub fn note_move(&self, from: &str, to: &str, note: &str) -> Result<()> {
         ensure!(!note.trim().is_empty(), "provide a nonempty note");
-        self.0.execute(
-            "INSERT INTO transition_preferences (from_id, to_id, note) VALUES (?1, ?2, ?3)
+        let changed = self.0.execute(
+            "INSERT INTO transition_preferences (from_id, to_id, note)
+             SELECT coalesce(p.from_id,a.canonical),coalesce(p.to_id,b.canonical),?3
+             FROM recording_targets a CROSS JOIN recording_targets b
+             LEFT JOIN effective_moves p ON p.start=a.canonical AND p.end_id=b.canonical
+             WHERE a.id=?1 AND b.id=?2
              ON CONFLICT(from_id, to_id) DO UPDATE SET note = excluded.note",
             [from, to, note.trim()],
         )?;
+        ensure!(changed == 1, "unknown recording in transition");
         Ok(())
     }
 
     /// Remove both the rating and note for this direction.
     pub fn clear_move(&self, from: &str, to: &str) -> Result<()> {
         self.0.execute(
-            "DELETE FROM transition_preferences WHERE from_id = ?1 AND to_id = ?2",
+            "DELETE FROM transition_preferences WHERE (from_id,to_id) IN
+             (SELECT from_id,to_id FROM effective_moves WHERE start=(SELECT canonical FROM recording_targets WHERE id=?1)
+             AND end_id=(SELECT canonical FROM recording_targets WHERE id=?2))",
             [from, to],
         )?;
         Ok(())
@@ -78,13 +90,16 @@ impl Library {
     pub fn rate(&self, id: &str, rating: Option<Rating>) -> Result<()> {
         if let Some(value) = rating {
             self.0.execute(
-                "INSERT INTO track_ratings VALUES (?1, ?2)
+                "INSERT INTO track_ratings VALUES (coalesce((SELECT r.track_id FROM effective_ratings r
+                    JOIN recording_targets t ON r.canonical=t.canonical WHERE t.id=?1),
+                    (SELECT canonical FROM recording_targets WHERE id=?1),?1), ?2)
                  ON CONFLICT(track_id) DO UPDATE SET liked = excluded.liked",
                 params![id, matches!(value, Rating::Like)],
             )?;
         } else {
             self.0
-                .execute("DELETE FROM track_ratings WHERE track_id = ?1", [id])?;
+                .execute("DELETE FROM track_ratings WHERE track_id IN (SELECT track_id FROM effective_ratings
+                    WHERE canonical=(SELECT canonical FROM recording_targets WHERE id=?1))", [id])?;
         }
         Ok(())
     }
@@ -97,7 +112,7 @@ impl Library {
             .collect::<rusqlite::Result<_>>()?;
         let mut tracks = self
             .0
-            .prepare("SELECT track_id, liked FROM track_ratings")?;
+            .prepare("SELECT canonical, liked FROM effective_ratings")?;
         let ratings = tracks
             .query_map([], |row| {
                 let rating = if row.get::<_, bool>(1)? {
@@ -115,7 +130,7 @@ impl Library {
         };
         let mut query = self
             .0
-            .prepare("SELECT from_id, to_id, liked, note FROM transition_preferences")?;
+            .prepare("SELECT start, end_id, liked, note FROM effective_moves")?;
         let rows = query.query_map([], |row| {
             let rating = row
                 .get::<_, Option<bool>>(2)?

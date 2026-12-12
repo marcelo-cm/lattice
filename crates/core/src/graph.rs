@@ -13,6 +13,7 @@ use crate::track::normalize;
 /// Tracks and the directed sequences supported by imported evidence.
 #[derive(Default)]
 pub struct Graph {
+    redirects: BTreeMap<String, String>,
     tracks: BTreeMap<String, Node>,
     edges: BTreeMap<(String, String), Vec<Observation>>,
     // Keep denominators from the full history even when filtering a personal view.
@@ -37,6 +38,8 @@ pub struct Position {
 /// One source reporting two adjacent selected entries in playback order.
 #[derive(Serialize)]
 pub struct Observation {
+    #[serde(skip)]
+    source_position: usize,
     /// Attribution supplied by the set.
     pub origin: SetOrigin,
     /// Credited set performers, independent of the recording artists.
@@ -193,6 +196,110 @@ pub struct Link<'a> {
 }
 
 impl Graph {
+    fn canonical<'a>(&'a self, id: &'a str) -> &'a str {
+        self.redirects.get(id).map_or(id, String::as_str)
+    }
+
+    /// Project a flat set of redirects onto a newly loaded graph, preserving every observation.
+    pub fn redirect(&mut self, redirects: BTreeMap<String, String>) -> Result<(), String> {
+        if redirects.is_empty() {
+            return Ok(());
+        }
+        if !self.redirects.is_empty()
+            || redirects.iter().any(|(a, b)| {
+                !self.tracks.contains_key(a)
+                    || !self.tracks.contains_key(b)
+                    || redirects.contains_key(b)
+            })
+        {
+            return Err("invalid recording redirect or chain".into());
+        }
+        for (from, to) in &redirects {
+            let source = self.tracks.remove(from).ok_or("missing merge source")?;
+            let target = self.tracks.get_mut(to).ok_or("missing merge target")?;
+            target.occurrences += source.occurrences;
+            target.merged_credits.extend(source.track.artists);
+            target.merged_credits.extend(source.track.featured_artists);
+            if let Some(counts) = self.followups.remove(from) {
+                let total = self.followups.entry(to.clone()).or_default();
+                total.personal += counts.personal;
+                total.imported += counts.imported;
+            }
+        }
+        self.redirects = redirects;
+        for ((a, b), observations) in std::mem::take(&mut self.edges) {
+            let key = (self.canonical(&a).into(), self.canonical(&b).into());
+            self.edges.entry(key).or_default().extend(observations);
+        }
+        for observations in self.edges.values_mut() {
+            observations.sort_by(|a, b| {
+                (&a.set_id, a.source_position).cmp(&(&b.set_id, b.source_position))
+            });
+        }
+        Ok(())
+    }
+
+    /// Compare full-history shortest distances between endpoints outside the merge.
+    pub fn merge_impact(&self, from: &str, to: &str) -> Result<serde_json::Value, String> {
+        use serde_json::json;
+        let source = self
+            .tracks
+            .get(from)
+            .ok_or("expected an active source UUID")?;
+        let target = self
+            .tracks
+            .get(to)
+            .ok_or("expected an active target UUID")?;
+        let mut before = BTreeMap::<_, BTreeSet<_>>::new();
+        let mut after = BTreeMap::<_, BTreeSet<_>>::new();
+        let mut affected = Vec::new();
+        for ((a, b), observations) in &self.edges {
+            before.entry(a.as_str()).or_default().insert(b.as_str());
+            let x = if a == from { to } else { a.as_str() };
+            let y = if b == from { to } else { b.as_str() };
+            after.entry(x).or_default().insert(y);
+            if a == from || b == from || a == to || b == to {
+                affected.push(json!({"from":a,"to":b,"observations":observations.len()}));
+            }
+        }
+        let mut shortened = 0;
+        let mut gained = 0;
+        let mut examples = Vec::new();
+        for &start in before.keys().filter(|&&s| s != from && s != to) {
+            let old = distances(&before, start);
+            if !old.contains_key(from) && !old.contains_key(to) {
+                continue;
+            }
+            for (end, hops) in distances(&after, start) {
+                if end == to || end == start {
+                    continue;
+                }
+                match old.get(end) {
+                    None => gained += 1,
+                    Some(&n) if n > hops => shortened += 1,
+                    _ => continue,
+                }
+                examples.push((hops, start, end, old.get(end).copied()));
+                examples.sort_unstable();
+                examples.truncate(5);
+            }
+        }
+        let paths: Vec<_> = examples
+            .into_iter()
+            .map(|(hops, start, end, prior)| {
+                json!({
+                    "from":self.tracks[start],"to":self.tracks[end],"before":prior,"after":hops
+                })
+            })
+            .collect();
+        Ok(json!({
+            "source":source,"keep":target,"affected_edges":affected,
+            "recordings":{"before":self.tracks.len(),"after":self.tracks.len()-1},
+            "pairs":{"before":self.edges.len(),"after":after.values().map(BTreeSet::len).sum::<usize>()},
+            "shortened":shortened,"newly_reachable":gained,"examples":paths
+        }))
+    }
+
     /// Remove excluded recordings and incident edges without joining their neighbors.
     pub fn apply_taste(&mut self, taste: &Taste) {
         self.tracks.retain(|_, node| taste.allows(node));
@@ -204,6 +311,7 @@ impl Graph {
 
     /// Fewest observed transitions in playback order. UUID order breaks ties.
     pub fn shortest_path(&self, from: &str, to: &str) -> Option<Subgraph<'_>> {
+        let (from, to) = (self.canonical(from), self.canonical(to));
         let start = self.tracks.get(from)?.id.as_str();
         let end = self.tracks.get(to)?.id.as_str();
         let mut outgoing = BTreeMap::<_, Vec<_>>::new();
@@ -249,6 +357,7 @@ impl Graph {
 
     /// Collect nearby recordings in either direction while retaining edge direction.
     pub fn neighborhood(&self, id: &str, depth: usize) -> Option<Subgraph<'_>> {
+        let id = self.canonical(id);
         let center = self.tracks.get(id)?.id.as_str();
         let mut neighbors: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
         for (from, to) in self.edges.keys() {
@@ -292,6 +401,7 @@ impl Graph {
 
     /// Match by UUID, exact title or search text in that order.
     pub fn resolve(&self, query: &str) -> Vec<&Node> {
+        let query = self.canonical(query);
         if let Some(node) = self.tracks.get(query) {
             return vec![node];
         }
@@ -317,7 +427,7 @@ impl Graph {
             .ok_or("missing primary source")?;
         let set_id = portable_set_id(&source.url);
         let mut previous: Option<(String, Position)> = None;
-        for mut entry in set.entries {
+        for (source_position, mut entry) in set.entries.into_iter().enumerate() {
             let Selection::Candidate(key) = entry.selected else {
                 previous = None;
                 continue;
@@ -333,6 +443,7 @@ impl Graph {
                 )
             })?;
             let node = self.tracks.entry(id.clone()).or_insert_with(|| Node {
+                merged_credits: Vec::new(),
                 id: id.clone(),
                 track,
                 occurrences: 0,
@@ -350,6 +461,7 @@ impl Graph {
                 }
                 let observations = self.edges.entry((from_id, id.clone())).or_default();
                 observations.push(Observation {
+                    source_position,
                     origin: set.origin,
                     set_artists: set.artists.clone(),
                     performed_at: set.performed_at.clone(),
@@ -388,6 +500,7 @@ impl Graph {
 
     /// Rank eligible observed moves by weight, then observation count and UUID.
     pub fn suggestions(&self, id: &str, taste: &Taste) -> Option<Vec<Suggestion<'_>>> {
+        let id = self.canonical(id);
         let mut choices = Vec::new();
         if !taste.allows(self.tracks.get(id)?) {
             return Some(choices);
@@ -414,6 +527,7 @@ impl Graph {
 
     /// Group observations by directed pair in descending frequency order.
     pub fn transitions(&self, id: &str, direction: Direction) -> Option<Vec<ObservedSequence<'_>>> {
+        let id = self.canonical(id);
         self.tracks.get(id)?;
         let mut results = Vec::new();
         // Outgoing pairs are contiguous. A full audit visits every source recording.
@@ -440,4 +554,24 @@ impl Graph {
         results.sort_by_key(|edge| std::cmp::Reverse(edge.count));
         Some(results)
     }
+}
+
+fn distances<'a>(
+    edges: &BTreeMap<&'a str, BTreeSet<&'a str>>,
+    start: &'a str,
+) -> BTreeMap<&'a str, usize> {
+    let mut hops = BTreeMap::from([(start, 0)]);
+    let mut queue = VecDeque::from([start]);
+    while let Some(node) = queue.pop_front() {
+        let next = hops[node] + 1;
+        if let Some(children) = edges.get(node) {
+            for &child in children {
+                if let std::collections::btree_map::Entry::Vacant(slot) = hops.entry(child) {
+                    slot.insert(next);
+                    queue.push_back(child);
+                }
+            }
+        }
+    }
+    hops
 }

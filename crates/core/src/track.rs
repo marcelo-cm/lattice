@@ -28,6 +28,9 @@ pub struct Track {
 /// One identified recording and its occurrence count in the graph.
 #[derive(Serialize)]
 pub struct Node {
+    /// Additional credits retained for artist blocks after a recording merge.
+    #[serde(skip)]
+    pub(crate) merged_credits: Vec<String>,
     /// Permanent recording UUID in this library.
     pub id: String,
     /// Recording metadata.

@@ -242,7 +242,7 @@ impl Audit {
     }
 
     /// Verify exact source adjacency, origin statistics and likely identity collisions.
-    pub fn inspect_graph(&mut self, graph: &Graph) {
+    pub fn inspect_graph(&mut self, graph: &Graph, rejected: &BTreeSet<(String, String)>) {
         for names in std::mem::take(&mut self.artists)
             .into_values()
             .filter(|n| n.len() > 1)
@@ -336,28 +336,41 @@ impl Audit {
             );
         }
         for matches in groups.into_values().filter(|g| g.len() > 1) {
-            let labels = matches
-                .iter()
-                .map(|n| {
-                    let t = &n.track;
-                    let mut credits = t.artists.join(", ");
-                    if !t.featured_artists.is_empty() {
-                        credits.push_str(" ft. ");
-                        credits.push_str(&t.featured_artists.join(", "));
+            for (index, first) in matches.iter().enumerate() {
+                for second in &matches[index + 1..] {
+                    let pair = if first.id < second.id {
+                        (first.id.clone(), second.id.clone())
+                    } else {
+                        (second.id.clone(), first.id.clone())
+                    };
+                    if rejected.contains(&pair) {
+                        continue;
                     }
-                    let version = t
-                        .version
-                        .as_ref()
-                        .map(|v| format!(" ({v})"))
-                        .unwrap_or_default();
-                    format!("{}{version} — {credits}", t.title)
-                })
-                .collect::<Vec<_>>();
-            self.flag(
-                Rule::Duplicate,
-                labels.join(" / "),
-                matches.iter().map(|n| n.id.clone()).collect(),
-            );
+                    let matches = [first, second];
+                    let labels = matches
+                        .iter()
+                        .map(|n| {
+                            let t = &n.track;
+                            let mut credits = t.artists.join(", ");
+                            if !t.featured_artists.is_empty() {
+                                credits.push_str(" ft. ");
+                                credits.push_str(&t.featured_artists.join(", "));
+                            }
+                            let version = t
+                                .version
+                                .as_ref()
+                                .map(|v| format!(" ({v})"))
+                                .unwrap_or_default();
+                            format!("{}{version} — {credits}", t.title)
+                        })
+                        .collect::<Vec<_>>();
+                    self.flag(
+                        Rule::Duplicate,
+                        labels.join(" / "),
+                        matches.iter().map(|n| n.id.clone()).collect(),
+                    );
+                }
+            }
         }
         self.complete = true;
     }

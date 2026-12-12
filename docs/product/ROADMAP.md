@@ -14,6 +14,7 @@
 | `taste` | Save artist blocks and recording ratings. |
 | `next` | Suggest observed follow-ups with sources. |
 | `doctor` | Audit library integrity, metadata coverage and possible duplicates offline. |
+| `identity` | Preview recording merges, confirm aliases, reject matches and undo decisions. |
 
 ## Milestones
 
