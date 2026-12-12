@@ -42,7 +42,7 @@ fn repeated_sequences_keep_both_sources_without_crossing_gaps_or_sets() -> Resul
     let edge = &incoming[0];
     assert_eq!(edge.count, 2);
     assert_ne!(edge.observations[0].set_id, edge.observations[1].set_id);
-    for track in tracks {
+    for track in &tracks {
         let outgoing = graph
             .transitions(&track.id, Direction::From)
             .context("track")?;
