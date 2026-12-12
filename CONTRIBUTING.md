@@ -9,6 +9,26 @@ The workspace defines shared lint rules in `Cargo.toml`. [CI](.github/workflows/
 1. Describe a situation a DJ encounters and what they need to do.
 2. Find the feature that owns the behavior. For a new feature, start with a short README in `docs/features/<feature>/` and link it from the index.
 3. Include an example that shows how we could tell whether the change worked. Mark assumptions and open decisions.
-4. Open a focused pull request. Explain what changes and what stays the same.
+4. Open an issue with the example or a proposed patch. This repository accepts changes directly on `main`. Pull requests and additional repository branches are disabled.
 
 Use synthetic examples. Keep personal listening history, private links, local file paths, audio files and credentials out of public issues and commits.
+
+## Maintainer workflow
+
+Enable immediate commit feedback once per clone with `git config --local core.hooksPath .githooks`. This replaces the active hook path for this clone, so check for existing hooks first.
+
+1. Start on `main` and run `git pull --ff-only`.
+2. Commit one focused change. Push with `git push origin main`.
+3. Check [CI](https://github.com/marcelo-cm/lattice/actions/workflows/ci.yml). Fix failures on `main` with a follow-up commit.
+
+## Commit format
+
+Use `type: summary` or `type(scope): summary`. Describe the change with a verb. Add an optional body after a blank line.
+
+```text
+feat(cli): import a set from JSON
+fix(graph): preserve gaps between unidentified tracks
+docs: explain the local setup
+```
+
+Choose `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore` or `revert`. A scope starts with a lowercase letter or digit and can include hyphens. Put `!` before the colon for a breaking change. Use `git revert --edit` to give a revert a matching title.

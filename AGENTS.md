@@ -1,5 +1,7 @@
 # Working on Lattice
 
+Work directly on `main`. Do not create branches or pull requests. Follow the [commit rules](CONTRIBUTING.md#commit-format) and check CI after pushing.
+
 Read the [charter](CHARTER.md), [documentation index](docs/README.md) and the affected feature's README. Check the [glossary](docs/product/GLOSSARY.md) before adding a term.
 
 - Distinguish proposals from implemented behavior. The Rust workspace pins its toolchain in `rust-toolchain.toml`.
