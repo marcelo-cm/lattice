@@ -23,6 +23,8 @@ Follow one set through the proposed system.
 
 ## Engineering
 
+Start with [Serato feasibility and the performance Mac checks](integrations/serato/README.md) for the live MVP.
+
 Read the [recording identity proposal](architecture/data-model.md), its [research](architecture/data-research.md) and the [optional Spotify setup](integrations/spotify/README.md).
 
 The [draft charter](../CHARTER.md) describes how to judge an implementation. The [architecture overview](architecture/README.md) describes the Rust workspace and SQLite storage. Recognition providers remain open.
