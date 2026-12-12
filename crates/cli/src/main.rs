@@ -171,7 +171,7 @@ fn library() -> Result<Library> {
 
 fn run(command: Cli) -> Result<(String, ExitCode)> {
     let output = match command {
-        Cli::Session(command) if command.is_replay() => {
+        Cli::Session(command) if command.uses_snapshot() => {
             command.run(&mut Library::snapshot(&library_path()?)?)
         }
         Cli::Session(command) => command.run(&mut library()?),

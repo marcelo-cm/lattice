@@ -1,3 +1,4 @@
+mod recommend;
 mod replay;
 
 use std::io::{self, IsTerminal};
@@ -30,6 +31,8 @@ enum Format {
 enum Command {
     /// Step through a saved set by number, portable UUID or unique title fragment.
     Replay { set: String },
+    /// Suggest unplayed follow-ups to the current recording in the active session.
+    Next,
     /// Begin a new session.
     Start,
     /// Confirm a track by UUID, exact title or unique search term.
@@ -56,8 +59,8 @@ enum Command {
 }
 
 impl Args {
-    pub fn is_replay(&self) -> bool {
-        matches!(self.command, Command::Replay { .. })
+    pub fn uses_snapshot(&self) -> bool {
+        matches!(self.command, Command::Replay { .. } | Command::Next)
     }
 
     pub fn run(self, library: &mut Library) -> Result<String> {
@@ -67,6 +70,7 @@ impl Args {
         );
         let session = match self.command {
             Command::Replay { set } => return replay::run(library, &set, terminal),
+            Command::Next => return recommend::manual(library, terminal),
             Command::Start => library.start_session()?,
             Command::Play { track, deck } => {
                 let graph = library.graph()?;

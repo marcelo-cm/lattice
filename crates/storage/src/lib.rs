@@ -197,6 +197,16 @@ impl Library {
     }
 
     fn load_graph(db: &Connection) -> Result<Graph> {
+        Self::build_graph(db, None)
+    }
+
+    /// Build suggestions from other sets while retaining all canonical recording identities.
+    pub fn replay_graph(&self, excluded: lattice_core::session::SetId) -> Result<Graph> {
+        let snapshot = self.0.unchecked_transaction()?;
+        Self::build_graph(&snapshot, Some(excluded.0))
+    }
+
+    fn build_graph(db: &Connection, excluded: Option<i64>) -> Result<Graph> {
         let mut graph = Graph::default();
         let aliases = identity::aliases(db)?;
         let mut query = db.prepare("SELECT id, document FROM sets ORDER BY portable_id")?;
@@ -214,7 +224,12 @@ impl Library {
             let ids = bindings
                 .query_map([id], |row| Ok(((row.get(0)?, row.get(1)?), row.get(2)?)))?
                 .collect::<rusqlite::Result<_>>()?;
-            graph.add_set(set, ids).map_err(anyhow::Error::msg)?;
+            if Some(id) == excluded {
+                graph.add_catalog(set, ids)
+            } else {
+                graph.add_set(set, ids)
+            }
+            .map_err(anyhow::Error::msg)?;
         }
         graph
             .redirect(identity::redirects(db)?)

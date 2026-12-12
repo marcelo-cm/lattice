@@ -60,3 +60,9 @@ Record the app edition, version, controller and mixer mode. Compare a timestampe
 | Run a full set and close Lattice mid-track | Check CPU, memory, audio continuity, final playback order and missing or spurious plays. |
 
 Only promote history to automatic live input if it consistently identifies the intended track early enough to choose the next one and rejects cue-only loads. If it updates only on eject or cannot distinguish decks, use it for reconciliation and keep the live selection manual while evaluating alternatives.
+
+## Historical mix timing
+
+Post-MVP research only. Once live selection works, investigate whether the DJ can recall where they typically leave recording A and enter recording B. For repeated performances of the same directed pair and edits, show the number of usable examples and the spread of their playback positions. Only summarize a typical window if those observations agree.
+
+First verify both decks' positions against an audible handoff. Check cue-only loads, seeks, overlapping decks, loops, tempo changes and Stems. A set marker locates a moment in a source mix. A manual confirmation records wall time. Neither establishes a deck's playback offset. If the signal is unreliable, leave the timing unknown. The recommendation engine needs no timing signal, audio analysis or new storage fields for this experiment.

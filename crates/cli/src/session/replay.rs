@@ -9,6 +9,8 @@ use serde_json::json;
 
 use crate::track::track_label;
 
+use super::recommend::Engine;
+
 const HELP: &str = "Enter / next · play · pause · seek N · restart · quit";
 const INTERVAL: Duration = Duration::from_secs(3);
 
@@ -35,8 +37,15 @@ fn select(library: &Library, query: &str) -> Result<SetSummary> {
     }
 }
 
-fn display(set: &SetSummary, replay: &Replay, playing: bool, terminal: bool) -> Result<()> {
+fn display(
+    set: &SetSummary,
+    replay: &Replay,
+    engine: &Engine,
+    playing: bool,
+    terminal: bool,
+) -> Result<()> {
     let (current, previous) = replay.focus();
+    let results = engine.rank(replay.history().iter().map(|step| &step.event));
     let step = replay.step();
     let position = replay.position();
     let total = replay.total();
@@ -58,12 +67,15 @@ fn display(set: &SetSummary, replay: &Replay, playing: bool, terminal: bool) -> 
             |(_, track)| track_label(track),
         );
         writeln!(out, "{position:>3}/{total}  {time}  {label}  · {state}")?;
+        writeln!(out, "{}", results.terminal(current.is_some()))?;
     } else {
         let frame = json!({
             "mode":"replay", "set_id":set.id, "portable_id":set.portable_id, "title":set.title,
             "position":position, "total":total, "state":state,
             "entry_key":step.entry_key, "marker_ms":step.marker_ms,
             "current":current, "previous":previous,
+            "suggestions":results.suggestions, "personal":results.personal,
+            "availability":results.availability, "excluded_set_id":set.portable_id,
         });
         writeln!(out, "{frame}")?;
     }
@@ -74,6 +86,7 @@ fn display(set: &SetSummary, replay: &Replay, playing: bool, terminal: bool) -> 
 pub(super) fn run(library: &Library, query: &str, terminal: bool) -> Result<String> {
     let set = select(library, query)?;
     let mut replay = library.replay(SetId(set.id))?;
+    let engine = Engine::load(library, Some(SetId(set.id)))?;
     if terminal {
         println!(
             "Replay · {}\n{HELP}",
@@ -92,7 +105,7 @@ pub(super) fn run(library: &Library, query: &str, terminal: bool) -> Result<Stri
     let mut playing = false;
     loop {
         playing &= replay.position() < replay.total();
-        display(&set, &replay, playing, terminal)?;
+        display(&set, &replay, &engine, playing, terminal)?;
         let input = if playing {
             match rx.recv_timeout(INTERVAL) {
                 Ok(line) => line?,

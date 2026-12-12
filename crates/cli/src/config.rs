@@ -7,7 +7,8 @@ use serde::Deserialize;
 #[derive(Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
-    personal: bool,
+    pub personal: bool,
+    pub available_recordings: Option<Vec<String>>,
     pub session_personal: bool,
 }
 
@@ -15,6 +16,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             personal: true,
+            available_recordings: None,
             session_personal: false,
         }
     }

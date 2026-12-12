@@ -419,7 +419,25 @@ impl Graph {
     pub fn add_set(
         &mut self,
         set: SetDocument,
+        bindings: BTreeMap<(String, String), String>,
+    ) -> Result<(), String> {
+        self.add_entries(set, bindings, true)
+    }
+
+    /// Retain catalog identities for redirects and taste without counting the replayed set.
+    pub fn add_catalog(
+        &mut self,
+        set: SetDocument,
+        bindings: BTreeMap<(String, String), String>,
+    ) -> Result<(), String> {
+        self.add_entries(set, bindings, false)
+    }
+
+    fn add_entries(
+        &mut self,
+        set: SetDocument,
         mut bindings: BTreeMap<(String, String), String>,
+        include_evidence: bool,
     ) -> Result<(), String> {
         let source = set
             .sources
@@ -448,6 +466,9 @@ impl Graph {
                 track,
                 occurrences: 0,
             });
+            if !include_evidence {
+                continue;
+            }
             node.occurrences += 1;
             let position = Position {
                 entry_key: entry.key,
@@ -523,6 +544,30 @@ impl Graph {
         }
         choices.sort_by_key(|choice| std::cmp::Reverse(choice.weight.total));
         Some(choices)
+    }
+
+    /// Rank the usual eligible moves, excluding played recordings and applying optional inventory.
+    pub fn session_suggestions<'a>(
+        &self,
+        current: &str,
+        played: impl Iterator<Item = &'a str>,
+        taste: &Taste,
+        available: Option<&BTreeSet<String>>,
+    ) -> Vec<Suggestion<'_>> {
+        let played: BTreeSet<_> = played.map(|id| self.canonical(id)).collect();
+        let mut choices = self.suggestions(current, taste).unwrap_or_default();
+        choices.retain(|choice| {
+            let id = choice.track.id.as_str();
+            !played.contains(id) && available.is_none_or(|ids| ids.contains(id))
+        });
+        choices
+    }
+
+    /// Resolve an inventory UUID through recording merges, rejecting unknown IDs.
+    pub fn recording_id(&self, id: &str) -> Option<&str> {
+        self.tracks
+            .get(self.canonical(id))
+            .map(|node| node.id.as_str())
     }
 
     /// Group observations by directed pair in descending frequency order.

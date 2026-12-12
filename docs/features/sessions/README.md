@@ -34,6 +34,20 @@ Personal saves reuse each confirmed library ID even if credits are incomplete. A
 
 Manual confirmations record wall time. Serato playback and files stay untouched.
 
+## Session-aware suggestions
+
+After confirming a track, run `lattice session next`. For example, if both A → B and A → C have evidence and you played B earlier tonight, only C remains. This query reads the active session without advancing it. Use [standalone next](../graph/README.md#choose-the-next-track) for a track outside a session.
+
+- Start with the same observed pairs, taste settings and weights as standalone next. Personal and imported counts are shown separately. They contribute equally to the evidence score.
+- Suppress every recording already played in this session, including merged identities. Undo removes the retracted step from consideration. A gap clears the current recommendation and keeps earlier plays excluded.
+- Without an inventory, availability is unknown. To restrict suggestions to a sample crate, add `available_recordings` to the [config file](#defaults). Copy recording IDs from `lattice tracks search`. An empty array allows nothing. Unknown IDs produce an error.
+
+```json
+{"available_recordings": ["0b5938e5-3476-46f5-a51e-b993539627d6"]}
+```
+
+Replace the example UUID with one from your library. Listed availability is a manual assertion. Lattice does not inspect files or streaming access. When no observed move qualifies, the CLI returns an empty suggestions array. JSON includes the evidence sources, origin counts, scoring breakdown and any personal note.
+
 ## Replay
 
 Explore a saved set without creating a performance. Start with a local number, portable UUID or unique title fragment. Use `lattice sets list` to disambiguate titles.
@@ -54,6 +68,8 @@ The first entry appears paused. Type a command and press Return.
 | `quit` or end of input | Exit and discard the cursor |
 
 Replay simulates the track order without playing audio. Source markers are for reference. Missing markers display as `--:--`. Gaps remain in the timeline and clear both current and previous tracks. A later known entry becomes current with no predecessor.
+
+Each frame includes session-aware suggestions. The replayed set contributes catalog identities for matching and taste, but zero occurrences, observations or follow-up counts to ranking. JSON identifies the withheld source by portable UUID in `excluded_set_id`. Only positions reached since the last seek or restart count as played. Gaps preserve the repeat filter. The actual next entry is never used to rank choices.
 
 Replay reads a snapshot with entry corrections and canonical recording IDs while retaining the original track credits. It never updates the library, including when a manual session is active or `session_personal` is enabled.
 

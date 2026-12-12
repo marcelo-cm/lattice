@@ -194,8 +194,13 @@ impl Replay {
         true
     }
 
+    /// Only entries visited since starting or seeking, including gaps and the current entry.
+    pub fn history(&self) -> &[ReplayStep] {
+        &self.steps[self.start..=self.index]
+    }
+
     /// Current and previous recordings since the most recent seek or gap.
     pub fn focus(&self) -> (Option<&ReplayStep>, Option<&ReplayStep>) {
-        focus(&self.steps[self.start..=self.index], |s| &s.event)
+        focus(self.history(), |s| &s.event)
     }
 }
