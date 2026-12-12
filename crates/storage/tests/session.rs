@@ -8,13 +8,17 @@ use serde_json::json;
 #[test]
 fn only_personal_close_contributes_confirmed_neighbors() -> Result<()> {
     let mut library = Library::open(Path::new(":memory:"))?;
+    let entries = ["A", "B"].map(|key| {
+        json!({
+            "key": key, "selected": "mix",
+            "candidates": {"mix": {"title": key, "artists": ["DJ"]}},
+            "evidence": [{"type": "tracklist", "source": "list"}]
+        })
+    });
     let raw = json!({
         "schema_version":1,"title":"Source","primary_source":"list",
         "sources":{"list":{"type":"tracklist","url":"https://example.org/set"}},
-        "entries":["A","B"].map(|key|json!({
-            "key":key,"selected":"mix","candidates":{"mix":{"title":key,"artists":["DJ"]}},
-            "evidence":[{"type":"tracklist","source":"list"}]
-        }))
+        "entries": entries
     });
     library.import(&raw.to_string())?;
     let graph = library.graph()?;
