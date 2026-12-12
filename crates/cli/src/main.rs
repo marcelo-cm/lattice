@@ -1,4 +1,5 @@
 mod graph;
+mod taste;
 
 use std::{env, fs, io::Write, path::PathBuf, process::ExitCode};
 
@@ -17,6 +18,9 @@ enum Cli {
     Graph(graph::Query),
     /// Find a shortest path following observed transitions in playback order.
     Path(graph::PathQuery),
+    /// Manage local artist blocks and recording preferences.
+    #[command(subcommand)]
+    Taste(taste::Command),
     /// Work with DJ set documents.
     #[command(subcommand)]
     Sets(Sets),
@@ -80,8 +84,9 @@ fn library() -> Result<Library> {
 
 fn run(command: Cli) -> Result<String> {
     match command {
-        Cli::Graph(query) => query.render(&library()?.graph()?),
-        Cli::Path(query) => query.render(&library()?.graph()?),
+        Cli::Graph(query) => query.render(&library()?),
+        Cli::Path(query) => query.render(&library()?),
+        Cli::Taste(command) => command.run(&library()?),
         Cli::Sets(sets) => run_sets(sets),
         Cli::Tracks(Tracks::Search { query }) => {
             let graph = library()?.graph()?;

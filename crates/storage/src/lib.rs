@@ -1,5 +1,7 @@
 //! Local persistence for Lattice.
 
+mod taste;
+
 use std::path::Path;
 
 use anyhow::{Context, Result, anyhow, ensure};
@@ -28,15 +30,18 @@ impl Library {
         let mut db = Connection::open(path)?;
         let version: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         match version {
-            0 => {
+            0 | 1 => {
                 let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
                 let current: i64 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))?;
                 if current == 0 {
                     Self::migrate_v1(&tx)?;
                 }
+                if current < 2 {
+                    Self::migrate_v2(&tx)?;
+                }
                 tx.commit()?;
             }
-            1 => {}
+            2 => {}
             _ => anyhow::bail!("unsupported library version {version}. Update Lattice first."),
         }
         Ok(Self(db))

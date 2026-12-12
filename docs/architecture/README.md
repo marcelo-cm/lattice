@@ -36,6 +36,8 @@ Keep device-specific file locations and Serato links local. Future graph referen
 
 SQLite tracks the library version in `user_version`, independently of the JSON schema version. Migration 1 backfills and indexes UUIDs in a transaction, preserving existing row IDs and documents. Older clients must upgrade before writing new sets.
 
+Migration 2 adds artist blocks and recording ratings. Older clients must upgrade to reopen this library. Imported set documents stay unchanged.
+
 ## Open questions
 
 - How can a correction replace a match while retaining the original claim?

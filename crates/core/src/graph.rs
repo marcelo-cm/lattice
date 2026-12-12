@@ -63,7 +63,7 @@ pub struct Link<'a> {
     pub observations: &'a [Observation],
 }
 
-fn normalize(text: &str) -> String {
+pub(crate) fn normalize(text: &str) -> String {
     text.split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
@@ -93,6 +93,14 @@ fn track_id(track: &Track, set_id: &str, entry_key: &str) -> serde_json::Result<
 }
 
 impl Graph {
+    /// Remove excluded recordings and incident edges without joining their neighbors.
+    pub fn apply_taste(&mut self, taste: &crate::taste::Taste) {
+        self.tracks.retain(|_, node| taste.allows(node));
+        let tracks = &self.tracks;
+        self.edges
+            .retain(|(a, b), _| tracks.contains_key(a) && tracks.contains_key(b));
+    }
+
     /// Fewest observed transitions in playback order. UUID order breaks ties.
     pub fn shortest_path(&self, from: &str, to: &str) -> Option<Subgraph<'_>> {
         let start = self.tracks.get(from)?.id.as_str();

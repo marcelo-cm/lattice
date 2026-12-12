@@ -2,3 +2,4 @@
 
 pub mod graph;
 pub mod set;
+pub mod taste;

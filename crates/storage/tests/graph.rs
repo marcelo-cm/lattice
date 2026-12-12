@@ -2,6 +2,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 use lattice_core::graph::Direction;
+use lattice_core::taste::Rating;
 use lattice_storage::Library;
 use serde_json::{Value, json};
 
@@ -89,5 +90,34 @@ fn shortest_path_follows_directed_links_across_sets() -> Result<()> {
     assert_eq!(first.source_url, "https://example.org/2");
     assert_eq!(second.source_url, "https://example.org/1");
     assert!(graph.shortest_path(&d.id, &a.id).is_none());
+    Ok(())
+}
+
+#[test]
+fn blocking_a_featured_artist_breaks_paths_even_on_liked_tracks() -> Result<()> {
+    let mut library = Library::open(Path::new(":memory:"))?;
+    library.set_artist_block("  guest  DJ ", true)?;
+    let mut middle = entry("b", "B");
+    middle["candidates"]["mix"]["featured_artists"] = json!(["Guest DJ"]);
+    let set = json!({
+        "schema_version": 1,
+        "title": "Practice",
+        "primary_source": "list",
+        "sources": {"list": {"type": "tracklist", "url": "https://example.org/set"}},
+        "entries": [entry("a", "A"), middle, entry("c", "C")]
+    });
+    library.import(&set.to_string())?;
+    let history = library.graph()?;
+    let a = &history.resolve("A")[0].id;
+    let b = &history.resolve("B")[0].id;
+    let c = &history.resolve("C")[0].id;
+    library.rate(b, Some(Rating::Like))?;
+    let mut personal = library.graph()?;
+    personal.apply_taste(&library.taste()?);
+    assert!(personal.shortest_path(a, c).is_none());
+    assert_eq!(personal.search("").len(), 2);
+    assert!(history.shortest_path(a, c).is_some());
+    library.set_artist_block("Guest DJ", false)?;
+    assert!(library.taste()?.allows(history.resolve("B")[0]));
     Ok(())
 }

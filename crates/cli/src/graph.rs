@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use anyhow::{Context, Result, bail, ensure};
 use clap::{Args, ValueEnum};
 use lattice_core::graph::{Graph, Node, Subgraph};
+use lattice_storage::Library;
 
 mod terminal;
 
@@ -13,6 +14,9 @@ pub struct Query {
     /// Maximum number of links from the center, ignoring direction.
     #[arg(long, default_value_t = 1)]
     depth: usize,
+    /// Exclude blocked artists and disliked tracks.
+    #[arg(long)]
+    personal: bool,
     #[arg(long, value_enum, default_value = "terminal")]
     format: Format,
 }
@@ -23,6 +27,9 @@ pub struct PathQuery {
     from: String,
     /// Destination track UUID, title or unique search term.
     to: String,
+    /// Exclude blocked artists and disliked tracks.
+    #[arg(long)]
+    personal: bool,
     #[arg(long, value_enum, default_value = "terminal")]
     format: Format,
 }
@@ -35,7 +42,7 @@ enum Format {
     Json,
 }
 
-fn resolve<'a>(graph: &'a Graph, track: &str, command: &str) -> Result<&'a Node> {
+pub(super) fn resolve<'a>(graph: &'a Graph, track: &str, command: &str) -> Result<&'a Node> {
     ensure!(!track.trim().is_empty(), "provide a track title or ID");
     let matches = graph.resolve(track);
     match matches.as_slice() {
@@ -52,22 +59,33 @@ fn resolve<'a>(graph: &'a Graph, track: &str, command: &str) -> Result<&'a Node>
 }
 
 impl PathQuery {
-    pub fn render(self, graph: &Graph) -> Result<String> {
-        let from = resolve(graph, &self.from, "path").context("starting track")?;
-        let to = resolve(graph, &self.to, "path").context("destination track")?;
-        let view = graph
-            .shortest_path(&from.id, &to.id)
-            .with_context(|| format!("no observed path from {} to {}", label(from), label(to)))?;
+    pub fn render(self, library: &Library) -> Result<String> {
+        let mut graph = library.graph()?;
+        let from = resolve(&graph, &self.from, "path").context("starting track")?;
+        let to = resolve(&graph, &self.to, "path").context("destination track")?;
+        let message = format!("no observed path from {} to {}", label(from), label(to));
+        let (start, end) = (from.id.clone(), to.id.clone());
+        if self.personal {
+            let taste = library.taste()?;
+            ensure!(taste.allows(from), "starting track excluded by taste");
+            ensure!(taste.allows(to), "destination track excluded by taste");
+            graph.apply_taste(&taste);
+        }
+        let view = graph.shortest_path(&start, &end).context(message)?;
         self.format.render(&view)
     }
 }
 
 impl Query {
-    pub fn render(self, graph: &Graph) -> Result<String> {
-        let center = resolve(graph, &self.track, "graph")?;
+    pub fn render(self, library: &Library) -> Result<String> {
+        let mut graph = library.graph()?;
+        let center = resolve(&graph, &self.track, "graph")?.id.clone();
+        if self.personal {
+            graph.apply_taste(&library.taste()?);
+        }
         let view = graph
-            .neighborhood(&center.id, self.depth)
-            .context("missing center track")?;
+            .neighborhood(&center, self.depth)
+            .context("center track excluded by taste")?;
         self.format.render(&view)
     }
 }
