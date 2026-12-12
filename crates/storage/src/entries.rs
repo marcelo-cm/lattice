@@ -55,10 +55,10 @@ fn document(db: &Connection, id: i64) -> Result<(String, String)> {
     .with_context(|| format!("cannot read set {id}"))
 }
 
-fn effective(db: &Connection, id: i64, raw: &str) -> Result<Value> {
-    let mut set = SetDocument::parse_saved(raw).map_err(anyhow::Error::msg)?;
+fn effective(db: &Connection, id: i64, input: &str) -> Result<Value> {
+    let mut set = SetDocument::parse_saved(input).map_err(anyhow::Error::msg)?;
     apply(db, id, &mut set)?;
-    let mut doc: Value = serde_json::from_str(raw)?;
+    let mut doc: Value = serde_json::from_str(input)?;
     for (index, entry) in set.entries.iter().enumerate() {
         if let Selection::Candidate(key) = &entry.selected {
             doc["entries"][index]["selected"] = json!(key);
@@ -72,8 +72,8 @@ impl Library {
     pub fn entries(&self, unresolved: bool) -> Result<Value> {
         let mut result = Vec::new();
         for set in self.list()? {
-            let (_, raw) = document(&self.0, set.id)?;
-            let doc = effective(&self.0, set.id, &raw)?;
+            let (_, input) = document(&self.0, set.id)?;
+            let doc = effective(&self.0, set.id, &input)?;
             let entries = doc["entries"].as_array().context("missing entries")?;
             for (i, e) in entries.iter().enumerate() {
                 if unresolved && !e["selected"].is_null() {
@@ -97,8 +97,8 @@ impl Library {
 
     /// Read the entry, neighboring positions and all decisions for this occurrence.
     pub fn inspect_entry(&self, id: i64, key: &str) -> Result<Value> {
-        let (uuid, raw) = document(&self.0, id)?;
-        let doc = effective(&self.0, id, &raw)?;
+        let (uuid, input) = document(&self.0, id)?;
+        let doc = effective(&self.0, id, &input)?;
         let entries = doc["entries"].as_array().context("missing entries")?;
         let index = entries
             .iter()
@@ -131,8 +131,8 @@ impl Library {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let (uuid, raw) = document(&tx, id)?;
-        let mut set = SetDocument::parse_saved(&raw).map_err(anyhow::Error::msg)?;
+        let (uuid, input) = document(&tx, id)?;
+        let mut set = SetDocument::parse_saved(&input).map_err(anyhow::Error::msg)?;
         apply(&tx, id, &mut set)?;
         set.entries.retain(|e| e.key == key);
         let entry = set.entries.first_mut().context("unknown entry key")?;

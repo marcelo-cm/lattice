@@ -224,9 +224,9 @@ impl Library {
                     session.play_count() > 0,
                     "no confirmed plays. Use lattice session end --practice"
                 );
-                let raw = session.personal_document().to_string();
+                let input = session.personal_document().to_string();
                 let (Import::Added(set, _) | Import::Existing(set, _)) =
-                    Self::import_in(tx, &raw, Some(&session))?;
+                    Self::import_in(tx, &input, Some(&session))?;
                 verify_bindings(tx, &session, SetId(set))?;
                 Some(set)
             } else {
