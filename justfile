@@ -19,7 +19,7 @@ setup:
 # Run the same checks as CI.
 check: policy lint deps test
     cargo build --workspace --locked
-    target/debug/lattice --help | grep -F 'Usage: lattice'
+    uv run tools/policy.py --commands
 
 policy:
     uv run tools/policy.py

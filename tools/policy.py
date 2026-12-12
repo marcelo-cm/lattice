@@ -5,6 +5,7 @@
 """Keep the workspace dependency policy and product vocabulary in sync."""
 import argparse
 import json
+import re
 import subprocess
 import tomllib
 from graphlib import TopologicalSorter
@@ -128,11 +129,25 @@ def rejection_examples():
             raise ValueError(f"Policy failed to reject example for {expected}")
 
 
+def commands():
+    help_text = subprocess.check_output(["target/debug/lattice", "--help"], text=True)
+    require("Usage: lattice" in help_text, "Missing CLI usage")
+    actual = set(re.findall(r"^  ([a-z][a-z-]*)\s+", help_text, re.M)) - {"help"}
+    roadmap = Path("docs/product/ROADMAP.md").read_text()
+    documented = re.findall(r"^\| `([a-z-]+)` \|", roadmap, re.M)
+    require(sorted(actual) == sorted(documented),
+            f"Update the shipped commands in ROADMAP.md to match {sorted(actual)}")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--write", action="store_true")
     path = Path("docs/product/GLOSSARY.md")
-    if parser.parse_args().write:
+    parser.add_argument("--commands", action="store_true")
+    args = parser.parse_args()
+    if args.commands:
+        commands()
+    elif args.write:
         path.write_text(glossary())
     else:
         packages()

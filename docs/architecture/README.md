@@ -4,6 +4,19 @@
 
 The Rust workspace separates the Clap CLI (`crates/cli`), persistence (`crates/storage`) and domain rules (`crates/core`). The CLI depends on both libraries. Storage depends on core.
 
+Arrows show allowed dependency directions. [Repository policy](../../tools/policy.toml) defines the direct dependencies, module imports and public domain types checked by CI.
+
+```text
+Workspace                          Inside lattice-core
+
+lattice ──▶ lattice-storage        graph ──▶ taste ──▶ track
+   │              │                  │                 ▲
+   └──────────────┴─▶ lattice-core   ├────▶ set ───────┤
+                                     └─────────────────┘
+```
+
+The track module owns recording metadata, stable identity and normalization. Taste evaluates credits and ratings. Graph derives observed sequences and routes. The existing `transitions` command reports observed sequences. A sequence alone cannot establish the mixing technique.
+
 SQLite stores each validated set as one JSON document with a unique primary source URL. A transaction covers the duplicate check and insertion. The diagram includes future clients and source adapters.
 
 ```text

@@ -2,7 +2,17 @@
 
 Start with the [roadmap](docs/product/ROADMAP.md) and [feature index](docs/README.md). Follow the [CLI quickstart](README.md#try-the-cli) to build from source.
 
-The workspace defines shared lint rules in `Cargo.toml`. [CI](.github/workflows/ci.yml) checks formatting, runs Clippy, builds the workspace, runs tests and checks the CLI help output on macOS.
+Install Rust through rustup with a stable toolchain. On macOS, run `brew install just uv`, then `just setup` once per clone. Setup installs missing Cargo tools and enables the commit hook. The CLI itself still builds with Cargo alone.
+
+| Command | Purpose |
+| --- | --- |
+| `just check` | Run the same policy, lint, dependency, test, build and help checks as [CI](.github/workflows/ci.yml). |
+| `just fix` | Refresh the glossary and format Rust. |
+| `just deps` | Find unused dependencies and check RustSec advisories and package sources. |
+| `just test` | Run workspace tests. |
+| `just policy` | Check Cargo boundaries, Rust imports, public terms, generated docs and commit examples. |
+
+Update [policy.toml](tools/policy.toml) when introducing a direct dependency, core module or public domain type. Use explicit `crate::module::Item` paths. Define each public type in its leading Rust doc comment. Product concepts without a Rust type live in the policy file. Run `just glossary` after a change and commit the generated Markdown. Keep the shipped command table in the roadmap aligned with CLI help. Lint exceptions require an explanation using `reason`.
 
 ## Propose a change
 
