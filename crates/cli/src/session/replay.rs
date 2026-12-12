@@ -1,5 +1,5 @@
-use std::io::{self, BufRead, IsTerminal, Write};
-use std::sync::mpsc::{self, RecvTimeoutError};
+use std::io::{self, IsTerminal, Write};
+use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
 
 use anyhow::{Result, bail, ensure};
@@ -9,6 +9,7 @@ use serde_json::json;
 
 use crate::track::track_label;
 
+use super::live;
 use super::recommend::Engine;
 
 const HELP: &str = "Enter / next · play · pause · seek N · restart · quit";
@@ -41,72 +42,79 @@ fn display(
     set: &SetSummary,
     replay: &Replay,
     engine: &Engine,
-    playing: bool,
+    state: &str,
     terminal: bool,
+    dashboard: bool,
 ) -> Result<()> {
     let (current, previous) = replay.focus();
-    let results = engine.rank(replay.history().iter().map(|step| &step.event));
+    let history = replay.history().iter().map(|step| &step.event);
     let step = replay.step();
     let position = replay.position();
     let total = replay.total();
-    let state = if position == total {
-        "ended"
-    } else if playing {
-        "playing"
-    } else {
-        "paused"
-    };
-    let mut out = io::stdout().lock();
     if terminal {
         let time = step.marker_ms.map_or_else(
             || "--:--".into(),
             |ms| format!("{:02}:{:02}", ms / 60000, ms / 1000 % 60),
         );
+        if dashboard {
+            let title = set.title.replace(char::is_control, " ");
+            let source = format!("Replay · {title} · {position}/{total} · {time}");
+            return live::draw(engine, history, &source, state, &format!("{HELP} · stale"));
+        }
+        let mut out = io::stdout().lock();
         let label = step.event.play().map_or_else(
             || "Unknown track · gap".into(),
             |(_, track)| track_label(track),
         );
         writeln!(out, "{position:>3}/{total}  {time}  {label}  · {state}")?;
-        writeln!(out, "{}", results.terminal(current.is_some()))?;
+        writeln!(out, "{}", engine.rank(history).terminal(current.is_some()))?;
+        out.flush()?;
     } else {
-        let frame = json!({
+        let results = engine.rank(history);
+        let mut frame = json!({
             "mode":"replay", "set_id":set.id, "portable_id":set.portable_id, "title":set.title,
             "position":position, "total":total, "state":state,
             "entry_key":step.entry_key, "marker_ms":step.marker_ms,
             "current":current, "previous":previous,
             "suggestions":results.suggestions, "personal":results.personal,
+            "compatible":results.compatible,
             "availability":results.availability, "excluded_set_id":set.portable_id,
         });
+        if state == "stale" {
+            frame["suggestions"] = json!([]);
+            frame["compatible"] = json!([]);
+        }
+        let mut out = io::stdout().lock();
         writeln!(out, "{frame}")?;
+        out.flush()?;
     }
-    out.flush()?;
     Ok(())
 }
 
-pub(super) fn run(library: &Library, query: &str, terminal: bool) -> Result<String> {
+pub(super) fn run(
+    library: &Library,
+    query: &str,
+    terminal: bool,
+    dashboard: bool,
+) -> Result<String> {
     let set = select(library, query)?;
     let mut replay = library.replay(SetId(set.id))?;
     let engine = Engine::load(library, Some(SetId(set.id)))?;
-    if terminal {
+    if terminal && !dashboard {
         println!(
             "Replay · {}\n{HELP}",
             set.title.replace(char::is_control, " ")
         );
     }
     let interactive = io::stdin().is_terminal();
-    let (tx, rx) = mpsc::sync_channel(1);
-    std::thread::spawn(move || {
-        for line in io::stdin().lock().lines() {
-            if tx.send(line).is_err() {
-                break;
-            }
-        }
-    });
-    let mut playing = false;
+    let rx = live::input();
+    let mut state = "paused";
     loop {
-        playing &= replay.position() < replay.total();
-        display(&set, &replay, &engine, playing, terminal)?;
-        let input = if playing {
+        if replay.position() == replay.total() && state != "stale" {
+            state = "ended";
+        }
+        display(&set, &replay, &engine, state, terminal, dashboard)?;
+        let input = if state == "playing" {
             match rx.recv_timeout(INTERVAL) {
                 Ok(line) => line?,
                 Err(RecvTimeoutError::Timeout) => {
@@ -123,16 +131,19 @@ pub(super) fn run(library: &Library, query: &str, terminal: bool) -> Result<Stri
         let parts = input.split_whitespace().collect::<Vec<_>>();
         match parts.as_slice() {
             [] | ["next"] => {
-                playing = false;
+                state = "paused";
                 replay.advance();
             }
-            ["play"] => playing = true,
-            ["pause"] => playing = false,
+            ["stale"] if dashboard => state = "stale",
+            ["play"] if state != "stale" => state = "playing",
+            ["pause"] if state != "stale" => state = "paused",
             ["restart"] => {
                 replay.seek(1);
-                playing = false;
+                state = "paused";
             }
-            ["seek", n] if n.parse().is_ok_and(|position| replay.seek(position)) => playing = false,
+            ["seek", n] if n.parse().is_ok_and(|position| replay.seek(position)) => {
+                state = "paused"
+            }
             ["quit"] => break,
             _ if interactive => eprintln!("Use positions 1–{}. {HELP}", replay.total()),
             _ => bail!("invalid replay command or position. {HELP}"),

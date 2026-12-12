@@ -40,13 +40,25 @@ After confirming a track, run `lattice session next`. For example, if both A →
 
 - Start with the same observed pairs, taste settings and weights as standalone next. Personal and imported counts are shown separately. They contribute equally to the evidence score.
 - Suppress every recording already played in this session, including merged identities. Undo removes the retracted step from consideration. A gap clears the current recommendation and keeps earlier plays excluded.
-- Without an inventory, availability is unknown. To restrict suggestions to a sample crate, add `available_recordings` to the [config file](#defaults). Copy recording IDs from `lattice tracks search`. An empty array allows nothing. Unknown IDs produce an error.
+- Before [Serato sync](../../integrations/serato/README.md#library-sync), availability defaults to unknown. To restrict suggestions to a sample crate, add `available_recordings` to the [config file](#defaults). Copy recording IDs from `lattice tracks search`. An empty array allows nothing. Unknown IDs produce an error.
 
 ```json
 {"available_recordings": ["0b5938e5-3476-46f5-a51e-b993539627d6"]}
 ```
 
-Replace the example UUID with one from your library. Listed availability is a manual assertion. Lattice does not inspect files or streaming access. When no observed move qualifies, the CLI returns an empty suggestions array. JSON includes the evidence sources, origin counts, scoring breakdown and any personal note.
+Replace the example UUID with one from your library. Listed availability is a manual assertion. After sync, the list further restricts the available catalog matches. An empty `suggestions` array means no observed move qualifies. Check `compatible` separately. JSON includes the evidence sources, origin counts, scoring breakdown and any personal note.
+
+## Live terminal
+
+```sh
+lattice session live "Example set"
+```
+
+With a set, rehearse against the read-only replay below. Use `stale` to simulate lost input. Choices disappear until the next step, seek or restart. Use `seek N` to correct the position. No manual session is required.
+
+For manual input, run `lattice session start` once and then `lattice session live`. Type `play TITLE`, `play asset:42`, `gap` or `undo`. After 120 seconds without input the display marks the source stale and hides choices. Press Return to refresh and confirm context. Quit leaves the session active. Close it separately with `lattice session end`. Serato supplies catalog metadata only. The terminal never controls audio or infers the playing deck.
+
+The dashboard shows three recent positions, current track, input state and choices. Piped output uses JSON lines. Observed moves keep their scores and sources. If fewer than three qualify, compatible recordings can fill remaining places. They need a known key and tempo within 4% of the current track. Local copies rank first, then identical keys, relative major/minor, then adjacent Camelot numbers in the same mode. Smaller absolute tempo differences and then recording ID break ties. Missing metadata cannot generate a compatibility suggestion. These calculations leave observed edges and paths unchanged.
 
 ## Replay
 

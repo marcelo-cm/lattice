@@ -174,7 +174,7 @@ impl Library {
         Ok(session)
     }
 
-    fn edit_session(
+    pub(super) fn edit_session(
         &mut self,
         edit: impl FnOnce(&Connection, i64) -> Result<()>,
     ) -> Result<Session> {

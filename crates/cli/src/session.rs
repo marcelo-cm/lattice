@@ -1,11 +1,12 @@
+mod live;
 mod recommend;
 mod replay;
 
 use std::io::{self, IsTerminal};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::{Subcommand, ValueEnum};
-use lattice_core::session::{SessionId, SessionStep};
+use lattice_core::session::{Session, SessionId, SessionStep};
 use lattice_storage::Library;
 use serde_json::json;
 
@@ -29,13 +30,15 @@ enum Format {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Show the active manual session, or rehearse a saved set without writing plays.
+    Live { set: Option<String> },
     /// Step through a saved set by number, portable UUID or unique title fragment.
     Replay { set: String },
     /// Suggest unplayed follow-ups to the current recording in the active session.
     Next,
     /// Begin a new session.
     Start,
-    /// Confirm a track by UUID, exact title or unique search term.
+    /// Confirm a track by UUID, title, unique search term or asset:ID.
     Play {
         track: String,
         #[arg(long, value_parser = clap::value_parser!(u8).range(1..))]
@@ -60,7 +63,10 @@ enum Command {
 
 impl Args {
     pub fn uses_snapshot(&self) -> bool {
-        matches!(self.command, Command::Replay { .. } | Command::Next)
+        matches!(
+            self.command,
+            Command::Live { set: Some(_) } | Command::Replay { .. } | Command::Next
+        )
     }
 
     pub fn run(self, library: &mut Library) -> Result<String> {
@@ -69,14 +75,12 @@ impl Args {
             |f| matches!(f, Format::Terminal),
         );
         let session = match self.command {
-            Command::Replay { set } => return replay::run(library, &set, terminal),
+            Command::Live { set: Some(set) } => return replay::run(library, &set, terminal, true),
+            Command::Live { set: None } => return live::manual(library, terminal),
+            Command::Replay { set } => return replay::run(library, &set, terminal, false),
             Command::Next => return recommend::manual(library, terminal),
             Command::Start => library.start_session()?,
-            Command::Play { track, deck } => {
-                let graph = library.graph()?;
-                let node = resolve(&graph, &track, "session play")?;
-                library.advance_session(Some(node), deck)?
-            }
+            Command::Play { track, deck } => confirm(library, &track, deck)?,
             Command::Gap => library.advance_session(None, None)?,
             Command::Undo => library.undo_session_step()?,
             Command::Status { id } => library.session_status(id.map(SessionId))?,
@@ -124,6 +128,15 @@ impl Args {
         }
         Ok(lines.join("\n"))
     }
+}
+
+fn confirm(library: &mut Library, track: &str, deck: Option<u8>) -> Result<Session> {
+    if let Some(asset) = track.strip_prefix("asset:") {
+        return library.play_asset(asset.parse().context("expected asset:ID")?, deck);
+    }
+    let graph = library.graph()?;
+    let node = resolve(&graph, track, "session play")?;
+    library.advance_session(Some(node), deck)
 }
 
 fn label(step: &SessionStep) -> String {

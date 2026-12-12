@@ -1,9 +1,10 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{Context, Result, ensure};
-use lattice_core::graph::{Graph, Suggestion};
+use lattice_core::graph::{Compatibility, Graph, KeyRelation, Suggestion};
 use lattice_core::session::{SessionEvent, SetId};
 use lattice_core::taste::Taste;
+use lattice_core::track::{Asset, Availability};
 use lattice_storage::Library;
 use serde::Serialize;
 use serde_json::json;
@@ -16,6 +17,8 @@ pub(super) struct Engine {
     taste: Taste,
     personal: bool,
     available: Option<BTreeSet<String>>,
+    inventory: Option<BTreeMap<String, Asset>>,
+    allow_streaming: bool,
 }
 
 #[derive(Serialize)]
@@ -23,6 +26,9 @@ pub(super) struct Results<'a> {
     pub(super) personal: bool,
     pub(super) availability: &'static str,
     pub(super) suggestions: Vec<Suggestion<'a>>,
+    pub(super) compatible: Vec<Compatibility<'a>>,
+    #[serde(skip)]
+    inventory: Option<&'a BTreeMap<String, Asset>>,
 }
 
 impl Engine {
@@ -56,7 +62,13 @@ impl Engine {
             taste,
             personal: config.personal,
             available,
+            inventory: library.inventory()?,
+            allow_streaming: config.allow_streaming,
         })
+    }
+
+    pub(super) fn metadata(&self, id: &str) -> Option<&Asset> {
+        self.inventory.as_ref()?.get(self.graph.recording_id(id)?)
     }
 
     pub(super) fn rank<'a>(
@@ -64,19 +76,28 @@ impl Engine {
         mut history: impl DoubleEndedIterator<Item = &'a SessionEvent>,
     ) -> Results<'_> {
         let current = history.next_back().and_then(SessionEvent::play);
-        let suggestions = current.map_or_else(Vec::new, |(id, _)| {
+        let (suggestions, compatible) = current.map_or_else(Default::default, |(id, _)| {
             let played = history.filter_map(|event| event.play().map(|(rid, _)| rid.0.as_str()));
-            self.graph
-                .session_suggestions(&id.0, played, &self.taste, self.available.as_ref())
+            self.graph.session_choices(
+                &id.0,
+                played,
+                &self.taste,
+                self.available.as_ref(),
+                self.inventory.as_ref(),
+                self.allow_streaming,
+            )
         });
         Results {
             personal: self.personal,
-            availability: if self.available.is_some() {
-                "listed"
-            } else {
-                "unknown"
+            availability: match &self.inventory {
+                Some(_) if self.allow_streaming => "local_or_streaming",
+                Some(_) => "local",
+                None if self.available.is_some() => "listed",
+                None => "unknown",
             },
             suggestions,
+            compatible,
+            inventory: self.inventory.as_ref(),
         }
     }
 }
@@ -86,19 +107,54 @@ impl Results<'_> {
         if !known {
             return "  No current recording.".into();
         }
+        let mut lines = Vec::new();
         if self.suggestions.is_empty() {
-            return "  No eligible observed follow-up.".into();
-        }
-        let mut lines = vec![format!("  Next · availability {}", self.availability)];
-        for suggestion in &self.suggestions {
+            lines.push("  No eligible observed follow-up.".into());
+        } else {
             lines.push(format!(
-                "  → {} · {} personal · {} imported",
+                "  Observed · {}",
+                self.availability.replace('_', " ")
+            ));
+        }
+        for suggestion in &self.suggestions {
+            let asset = self
+                .inventory
+                .and_then(|assets| assets.get(&suggestion.track.id));
+            lines.push(format!(
+                "  → {} · {} personal · {} imported{}",
                 label(suggestion.track),
                 suggestion.stats.personal.count,
-                suggestion.stats.imported.count
+                suggestion.stats.imported.count,
+                stream_label(asset.map(|a| a.availability))
+            ));
+        }
+        if !self.compatible.is_empty() {
+            lines.push("  Compatible · tempo and key".into());
+        }
+        for choice in &self.compatible {
+            let relation = match choice.relation {
+                KeyRelation::Same => "same",
+                KeyRelation::Relative => "relative",
+                KeyRelation::Adjacent => "adjacent",
+            };
+            lines.push(format!(
+                "  → {} · {:.1} BPM ({:+.1}) · {} {relation}{}",
+                label(choice.track),
+                choice.bpm,
+                choice.bpm_delta,
+                choice.key.replace(char::is_control, " "),
+                stream_label(Some(choice.availability))
             ));
         }
         lines.join("\n")
+    }
+}
+
+fn stream_label(availability: Option<Availability>) -> &'static str {
+    if availability == Some(Availability::Streaming) {
+        " · stream unverified"
+    } else {
+        ""
     }
 }
 
@@ -121,5 +177,10 @@ pub(super) fn manual(library: &Library, terminal: bool) -> Result<String> {
     let mut output = json!(results);
     output["session_id"] = json!(session.id);
     output["current"] = json!(current);
+    output["current_asset"] = json!(
+        current
+            .and_then(|s| s.event.play())
+            .and_then(|(id, _)| engine.metadata(&id.0))
+    );
     Ok(serde_json::to_string_pretty(&output)?)
 }

@@ -9,6 +9,7 @@ use serde::Deserialize;
 pub struct Config {
     pub personal: bool,
     pub available_recordings: Option<Vec<String>>,
+    pub allow_streaming: bool,
     pub session_personal: bool,
 }
 
@@ -17,6 +18,7 @@ impl Default for Config {
         Self {
             personal: true,
             available_recordings: None,
+            allow_streaming: false,
             session_personal: false,
         }
     }

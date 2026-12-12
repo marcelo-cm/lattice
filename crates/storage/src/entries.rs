@@ -179,7 +179,7 @@ impl Library {
             params![id, key],
         )?;
         if !tx
-            .prepare("SELECT 1 FROM entry_bindings WHERE recording_id=?1")?
+            .prepare("SELECT 1 FROM entry_bindings WHERE recording_id=?1 UNION ALL SELECT 1 FROM pool_tracks WHERE recording_id=?1")?
             .exists([&recording])?
         {
             ensure!(!tx.prepare("SELECT 1 FROM identity_decisions WHERE kind IN ('merge','reject') AND undone_at IS NULL AND (source=?1 OR target=?1)")?.exists([&recording])?,"undo dependent recording decisions first");

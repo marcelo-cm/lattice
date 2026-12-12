@@ -2,9 +2,31 @@
 
 [Roadmap](../../product/ROADMAP.md) · [Set import](../../features/set-import/README.md) · [Spotify catalog access](../spotify/README.md)
 
-**Research · 12 December 2026.** Build the manual session and replay loop next. A local library reader looks feasible. Test history as a source of plays before depending on it for real-time deck state. No Serato integration ships with this research.
+**Library sync is available.** Live deck observation and personal history import still need rehearsal on the performance Mac.
 
 A DJ plays A, auditions B in headphones, ejects it and brings in C. Lattice should keep suggesting from A until the handoff and learn A → C exactly once. A library listing, a loaded deck and a confirmed play answer different questions.
+
+## Library sync
+
+```sh
+lattice serato sync
+lattice serato status
+lattice serato search "Example title"
+lattice serato crates
+```
+
+Default source on macOS is `~/Library/Application Support/Serato/Library/master.sqlite`. Supply a path after `sync` to use another consistent snapshot. A query-only read transaction sees committed WAL changes. Lattice caches audio asset metadata, local paths and static crate membership in its own database. It reads no credentials, history or audio content. An unsupported schema or busy source fails the refresh without replacing a previous snapshot. Sync again after changes or moving machines. Keep the database private.
+
+Search returns up to 100 matches. IDs belong to this snapshot. Check them after each refresh. A null recording ID indicates no exact binding. Automatic matching uses the existing normalized recording key, including ordered credits, version and provider IDs. Comma-space separates artist credits and the remixer field supplies the version. Incomplete credits stay unbound. This deliberately misses variants or different credit spellings. Check possible duplicates with `lattice doctor`.
+
+- `lattice serato add 42` admits one selected asset.
+- `lattice serato import-crate 7` admits identified members of one static crate (type 1). Smart crates and streaming playlists are outside this cut.
+- `lattice session play asset:42` confirms a real play in an active manual session. Undo withdraws eligibility based solely on that play. The log keeps the ID for audit.
+- Sync, browsing and replay alone add no candidates. Adding or importing a crate creates no observations. The selected pool persists independently of the cache.
+
+After sync, session recommendations default to readable local files. A local copy wins over streaming. Missing, corrupt, stale and unrecognized locations are excluded. File checks run when the engine loads, including manual refresh. Restart a replay after changes. Readability cannot prove decoding or Stems readiness.
+
+For streaming, add `"allow_streaming": true` to the existing Lattice config. Stream availability remains unverified. No service login is required by Lattice. The optional `available_recordings` list further restricts both types of choice.
 
 ## Evidence from DJ Lite 5.2.0
 

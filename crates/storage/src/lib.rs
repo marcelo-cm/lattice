@@ -5,6 +5,7 @@ mod doctor;
 mod entries;
 mod identity;
 mod recordings;
+mod serato;
 mod session;
 mod taste;
 
@@ -51,14 +52,21 @@ impl Library {
         db.pragma_update(None, "foreign_keys", true)?;
         let version: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         match version {
-            0..=7 => {
+            0..=8 => {
                 let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
                 let current: i64 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))?;
                 ensure!(
-                    (0..=8).contains(&current),
+                    (0..=9).contains(&current),
                     "unsupported library version {current}"
                 );
                 if current == 0 {
+                    ensure!(
+                        !tx.prepare(
+                            "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='asset'"
+                        )?
+                        .exists([])?,
+                        "refusing to initialize Lattice on a media catalog"
+                    );
                     Self::migrate_v1(&tx)?;
                 }
                 if current < 2 {
@@ -82,9 +90,12 @@ impl Library {
                 if current < 8 {
                     session::migrate_v8(&tx)?;
                 }
+                if current < 9 {
+                    serato::migrate(&tx)?;
+                }
                 tx.commit()?;
             }
-            8 => {}
+            9 => {}
             _ => anyhow::bail!("unsupported library version {version}. Update Lattice first."),
         }
         Ok(Self(db))
@@ -231,6 +242,7 @@ impl Library {
             }
             .map_err(anyhow::Error::msg)?;
         }
+        serato::load_pool(db, &mut graph)?;
         graph
             .redirect(identity::redirects(db)?)
             .map_err(anyhow::Error::msg)?;

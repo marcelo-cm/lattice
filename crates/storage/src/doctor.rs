@@ -120,7 +120,8 @@ fn inspect(path: &Path, audit: &mut Audit) -> Result<()> {
     }
     let mut orphans = db.prepare(
         "SELECT id FROM recordings WHERE NOT EXISTS
-        (SELECT 1 FROM entry_bindings WHERE recording_id = recordings.id) ORDER BY id",
+        (SELECT 1 FROM entry_bindings WHERE recording_id = recordings.id)
+        AND NOT EXISTS (SELECT 1 FROM pool_tracks WHERE recording_id = recordings.id) ORDER BY id",
     )?;
     for id in orphans.query_map([], |row| row.get::<_, String>(0))? {
         let id = id?;

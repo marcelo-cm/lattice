@@ -4,6 +4,7 @@ mod entries;
 mod graph;
 mod identity;
 mod next;
+mod serato;
 mod session;
 mod taste;
 mod track;
@@ -21,6 +22,9 @@ use serde_json::json;
 #[derive(Parser)]
 #[command(name = "lattice", version)]
 enum Cli {
+    /// Sync read-only Serato metadata and choose recordings for recommendations.
+    #[command(subcommand)]
+    Serato(serato::Command),
     /// Replay a set or log a manual DJ session.
     Session(session::Args),
     /// Inspect, resolve and undo individual set entries.
@@ -171,6 +175,7 @@ fn library() -> Result<Library> {
 
 fn run(command: Cli) -> Result<(String, ExitCode)> {
     let output = match command {
+        Cli::Serato(command) => command.run(&mut library()?),
         Cli::Session(command) if command.uses_snapshot() => {
             command.run(&mut Library::snapshot(&library_path()?)?)
         }

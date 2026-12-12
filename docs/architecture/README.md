@@ -52,6 +52,8 @@ Migration 7 adds [manual sessions](../features/sessions/README.md). A partial un
 
 Migration 8 makes every session recording reference a foreign key, including archived and undone steps. Migration rolls back if a reference is missing. Local personal saves bind plays directly to their confirmed recording IDs. Another library imports the portable document using its own recording identities.
 
+Migration 9 separates replaceable Serato asset and static crate metadata from admitted recordings. Only entry bindings, intentional additions and confirmed plays qualify for the session pool. An isolated recording can exist with zero observations. Recommendation requests calculate compatibility from the matched inventory without mutating graph edges.
+
 ## Proposed changes
 
 The [data model proposal](data-model.md) covers permanent recording IDs, reversible corrections and migration checks. The [research](data-research.md) explains which catalog and matching conventions apply to DJ sets.

@@ -8,7 +8,9 @@ use serde::Serialize;
 use crate::set::{Selection, SetDocument, SetOrigin, portable_set_id};
 use crate::taste::{EdgeWeight, Taste};
 pub use crate::track::Node;
-use crate::track::normalize;
+use crate::track::{Availability, Track, normalize};
+
+mod compatibility;
 
 /// Tracks and the directed sequences supported by imported evidence.
 #[derive(Default)]
@@ -171,6 +173,35 @@ pub struct Suggestion<'a> {
     pub count: usize,
     /// Source records supporting this pair.
     pub observations: &'a [Observation],
+}
+
+/// The harmonic relationship between two recordings on the Camelot wheel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeyRelation {
+    /// Identical tonic and mode.
+    Same,
+    /// Relative major and minor.
+    Relative,
+    /// Neighboring wheel numbers in the same mode.
+    Adjacent,
+}
+
+/// A tempo and key match offered separately from observed sequences.
+#[derive(Serialize)]
+pub struct Compatibility<'a> {
+    /// Eligible recording with no observed move from the current track.
+    pub track: &'a Node,
+    /// Candidate tempo in beats per minute.
+    pub bpm: f64,
+    /// Candidate tempo minus the current tempo.
+    pub bpm_delta: f64,
+    /// Candidate key as supplied by the catalog.
+    pub key: &'a str,
+    /// Relationship to the current recording's key.
+    pub relation: KeyRelation,
+    /// Availability of the selected asset.
+    pub availability: Availability,
 }
 
 /// A query result containing a focus track, recordings and directed links.
@@ -415,6 +446,20 @@ impl Graph {
         if exact.is_empty() { matches } else { exact }
     }
 
+    /// Include an eligible recording without fabricating a play or an observation.
+    pub fn add_standalone(&mut self, id: String, track: Track) {
+        self.insert_recording(id, track);
+    }
+
+    fn insert_recording(&mut self, id: String, track: Track) -> &mut Node {
+        self.tracks.entry(id.clone()).or_insert_with(|| Node {
+            merged_credits: Vec::new(),
+            id,
+            track,
+            occurrences: 0,
+        })
+    }
+
     /// Add selected entries using the library's (entry, candidate) recording bindings.
     pub fn add_set(
         &mut self,
@@ -460,12 +505,7 @@ impl Graph {
                     entry.key
                 )
             })?;
-            let node = self.tracks.entry(id.clone()).or_insert_with(|| Node {
-                merged_credits: Vec::new(),
-                id: id.clone(),
-                track,
-                occurrences: 0,
-            });
+            let node = self.insert_recording(id.clone(), track);
             if !include_evidence {
                 continue;
             }
@@ -519,6 +559,10 @@ impl Graph {
             .collect()
     }
 
+    fn allows_destination(id: &str, candidate: &Node, taste: &Taste) -> bool {
+        candidate.id != id && taste.allows(candidate) && taste.allows_move(id, &candidate.id)
+    }
+
     /// Rank eligible observed moves by weight, then observation count and UUID.
     pub fn suggestions(&self, id: &str, taste: &Taste) -> Option<Vec<Suggestion<'_>>> {
         let id = self.canonical(id);
@@ -528,7 +572,7 @@ impl Graph {
         }
         for edge in self.transitions(id, Direction::From)? {
             let to = &edge.to.id;
-            if to == id || !taste.allows(edge.to) || !taste.allows_move(id, to) {
+            if !Self::allows_destination(id, edge.to, taste) {
                 continue;
             }
             let weight = taste.weight(id, to, edge.count);
@@ -554,13 +598,8 @@ impl Graph {
         taste: &Taste,
         available: Option<&BTreeSet<String>>,
     ) -> Vec<Suggestion<'_>> {
-        let played: BTreeSet<_> = played.map(|id| self.canonical(id)).collect();
-        let mut choices = self.suggestions(current, taste).unwrap_or_default();
-        choices.retain(|choice| {
-            let id = choice.track.id.as_str();
-            !played.contains(id) && available.is_none_or(|ids| ids.contains(id))
-        });
-        choices
+        self.session_choices(current, played, taste, available, None, false)
+            .0
     }
 
     /// Resolve an inventory UUID through recording merges, rejecting unknown IDs.

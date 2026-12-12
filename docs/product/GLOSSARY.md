@@ -6,8 +6,11 @@ Generated from core Rust docs and `tools/policy.toml`. Run `just glossary` to re
 
 | Term | Owner | Meaning |
 | --- | --- | --- |
+| Asset | [track](../../crates/core/src/track.rs) | Tempo, musical key and availability of one matched source copy. |
 | Audit | [doctor](../../crates/core/src/doctor.rs) | A library inspection with coverage and actionable diagnostics. |
+| Availability | [track](../../crates/core/src/track.rs) | What the latest catalog snapshot and a local file check can establish about playback. |
 | Candidate | Product | One possible recording for a set entry. Its key is local to that entry. |
+| Compatibility | [graph](../../crates/core/src/graph.rs) | A tempo and key match offered separately from observed sequences. |
 | Coverage | [doctor](../../crates/core/src/doctor.rs) | Counts across the unfiltered library, including gaps in source metadata. |
 | Direction | [graph](../../crates/core/src/graph.rs) | The endpoint used to look up incoming or outgoing sequences. |
 | EdgeWeight | [taste](../../crates/core/src/taste.rs) | Ranking points for an observed pair. These are not probabilities. |
@@ -17,6 +20,7 @@ Generated from core Rust docs and `tools/policy.toml`. Run `just glossary` to re
 | Finding | [doctor](../../crates/core/src/doctor.rs) | A diagnostic with evidence references and a suggested next action. |
 | Gap | Product | An unknown position that breaks adjacency on both sides. |
 | Graph | [graph](../../crates/core/src/graph.rs) | Tracks and the directed sequences supported by imported evidence. |
+| KeyRelation | [graph](../../crates/core/src/graph.rs) | The harmonic relationship between two recordings on the Camelot wheel. |
 | Link | [graph](../../crates/core/src/graph.rs) | A directed pair of track IDs and its observations. |
 | Node | [track](../../crates/core/src/track.rs) | One identified recording and its occurrence count in the graph. |
 | Observation | [graph](../../crates/core/src/graph.rs) | One source reporting two adjacent selected entries in playback order. |

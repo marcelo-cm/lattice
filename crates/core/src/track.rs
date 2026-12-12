@@ -87,3 +87,28 @@ pub fn match_key_v1(track: &Track, set_id: &str, entry_key: &str) -> serde_json:
     ))?;
     Ok(Uuid::new_v5(&Uuid::NAMESPACE_URL, &identity).to_string())
 }
+
+/// What the latest catalog snapshot and a local file check can establish about playback.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Availability {
+    /// A readable local file, preferred for offline use.
+    Local,
+    /// A streaming reference whose playback requires an external service.
+    Streaming,
+    /// A missing, inaccessible or corrupt asset.
+    Missing,
+    /// A stale entry or an unrecognized location.
+    Unknown,
+}
+
+/// Tempo, musical key and availability of one matched source copy.
+#[derive(Debug, Clone, Serialize)]
+pub struct Asset {
+    /// Analyzed tempo, absent if not reported or invalid.
+    pub bpm: Option<f64>,
+    /// Original musical key in the source notation.
+    pub key: Option<String>,
+    /// Current evidence of access to this copy.
+    pub availability: Availability,
+}
