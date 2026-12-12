@@ -148,6 +148,19 @@ pub struct ObservedSequence<'a> {
     pub observations: &'a [Observation],
 }
 
+impl ObservedSequence<'_> {
+    /// Score this direction once using only performers in its supporting sets.
+    pub fn weight(&self, taste: &Taste) -> EdgeWeight {
+        let favorite = !taste.favorite_djs.is_empty()
+            && self
+                .observations
+                .iter()
+                .flat_map(|source| &source.set_artists)
+                .any(|credit| taste.favors_performer(credit));
+        taste.weight(&self.from.id, &self.to.id, self.count, favorite)
+    }
+}
+
 /// The endpoint used to look up incoming or outgoing sequences.
 pub enum Direction {
     /// Look for successors.
@@ -575,7 +588,7 @@ impl Graph {
             if !Self::allows_destination(id, edge.to, taste) {
                 continue;
             }
-            let weight = taste.weight(id, to, edge.count);
+            let weight = edge.weight(taste);
             choices.push(Suggestion {
                 stats: edge.stats,
                 track: edge.to,

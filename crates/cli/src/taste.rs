@@ -25,7 +25,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub fn run(self, library: &Library) -> Result<String> {
+    pub fn run(self, library: &Library, favorite_djs: Vec<String>) -> Result<String> {
         match self {
             Self::List => {}
             Self::BlockArtist { artist } => library.set_artist_block(&artist, true)?,
@@ -46,7 +46,9 @@ impl Command {
                 return Ok(serde_json::to_string_pretty(&result)?);
             }
         }
-        Ok(serde_json::to_string_pretty(&library.taste()?)?)
+        let mut taste = library.taste()?;
+        taste.favorite_djs = favorite_djs;
+        Ok(serde_json::to_string_pretty(&taste)?)
     }
 }
 

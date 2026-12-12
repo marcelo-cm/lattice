@@ -115,7 +115,7 @@ impl Transitions {
             Self::Clear { .. } => library.clear_move(pair.0, pair.1)?,
             Self::Check { .. } | Self::From { .. } | Self::To { .. } => {}
         }
-        let taste = library.taste()?;
+        let taste = config::Config::load()?.personal_taste(library)?;
         let eligible = from.id != to.id
             && taste.allows(from)
             && taste.allows(to)
@@ -125,7 +125,7 @@ impl Transitions {
             "stats": edge.stats,
             "preference": taste.preference(pair.0, pair.1),
             "eligible": eligible,
-            "weight": eligible.then(|| taste.weight(pair.0, pair.1, edge.count)),
+            "weight": eligible.then(|| edge.weight(&taste)),
         }))?)
     }
 }
@@ -186,7 +186,7 @@ fn run(command: Cli) -> Result<(String, ExitCode)> {
         Cli::Graph(query) => query.render(&library()?),
         Cli::Path(query) => query.render(&library()?),
         Cli::Next(query) => query.render(&library()?),
-        Cli::Taste(command) => command.run(&library()?),
+        Cli::Taste(command) => command.run(&library()?, config::Config::load()?.favorite_djs),
         Cli::Sets(sets) => run_sets(sets),
         Cli::Tracks(Tracks::Search { query }) => {
             let graph = library()?.graph()?;

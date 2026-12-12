@@ -2,12 +2,15 @@ use std::{env, fs, io::ErrorKind, path::PathBuf};
 
 use anyhow::{Context, Result};
 use clap::Args;
+use lattice_core::taste::Taste;
+use lattice_storage::Library;
 use serde::Deserialize;
 
 #[derive(Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub personal: bool,
+    pub favorite_djs: Vec<String>,
     pub available_recordings: Option<Vec<String>>,
     pub allow_streaming: bool,
     pub session_personal: bool,
@@ -17,6 +20,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             personal: true,
+            favorite_djs: Vec::new(),
             available_recordings: None,
             allow_streaming: false,
             session_personal: false,
@@ -35,15 +39,30 @@ pub struct View {
 }
 
 impl View {
-    pub fn personal(&self) -> Result<bool> {
-        if self.personal || self.all {
-            return Ok(self.personal);
+    pub fn config(&self) -> Result<Config> {
+        if self.all {
+            return Ok(Config {
+                personal: false,
+                ..Config::default()
+            });
         }
-        Ok(Config::load()?.personal)
+        let mut config = Config::load()?;
+        config.personal |= self.personal;
+        Ok(config)
+    }
+
+    pub fn personal(&self) -> Result<bool> {
+        Ok(self.config()?.personal)
     }
 }
 
 impl Config {
+    pub fn personal_taste(&self, library: &Library) -> Result<Taste> {
+        let mut taste = library.taste()?;
+        taste.favorite_djs.clone_from(&self.favorite_djs);
+        Ok(taste)
+    }
+
     pub fn load() -> Result<Self> {
         let path = match env::var_os("LATTICE_CONFIG") {
             Some(path) => PathBuf::from(path),

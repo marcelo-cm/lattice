@@ -39,7 +39,7 @@ impl Engine {
             None => library.graph()?,
         };
         let taste = if config.personal {
-            library.taste()?
+            config.personal_taste(library)?
         } else {
             Taste::default()
         };
@@ -121,11 +121,16 @@ impl Results<'_> {
                 .inventory
                 .and_then(|assets| assets.get(&suggestion.track.id));
             lines.push(format!(
-                "  → {} · {} personal · {} imported{}",
+                "  → {} · {} personal · {} imported{}{}",
                 label(suggestion.track),
                 suggestion.stats.personal.count,
                 suggestion.stats.imported.count,
-                stream_label(asset.map(|a| a.availability))
+                stream_label(asset.map(|a| a.availability)),
+                if suggestion.weight.favorite_dj_bonus > 0 {
+                    " · favorite DJ"
+                } else {
+                    ""
+                }
             ));
         }
         if !self.compatible.is_empty() {

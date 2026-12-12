@@ -27,9 +27,10 @@ impl Query {
     pub fn render(self, library: &Library) -> Result<String> {
         let graph = library.graph()?;
         let from = resolve(&graph, &self.track, "next")?;
-        let personal = self.view.personal()?;
+        let config = self.view.config()?;
+        let personal = config.personal;
         let taste = if personal {
-            library.taste()?
+            config.personal_taste(library)?
         } else {
             Taste::default()
         };
@@ -52,6 +53,9 @@ impl Query {
             let unit = if weight.total == 1 { "pt" } else { "pts" };
             lines.push(format!("\n  → {title}  · {} {unit}", weight.total));
             let mut reason = format!("    +{} evidence (×{})", weight.evidence, choice.count);
+            if weight.favorite_dj_bonus > 0 {
+                reason.push_str(&format!("  +{} favorite DJ", weight.favorite_dj_bonus));
+            }
             if weight.track_bonus > 0 {
                 reason.push_str(&format!("  +{} liked track", weight.track_bonus));
             }

@@ -29,6 +29,8 @@ pub struct TransitionPreference {
 pub struct EdgeWeight {
     /// Observations contribute up to five points.
     pub evidence: usize,
+    /// One bonus when a favorite DJ performed the move.
+    pub favorite_dj_bonus: usize,
     /// Bonus for liking the destination recording.
     pub track_bonus: usize,
     /// Bonus for liking this particular direction.
@@ -40,6 +42,8 @@ pub struct EdgeWeight {
 /// Artist blocks, recording ratings and directed preferences used to personalize queries.
 #[derive(Default, Serialize)]
 pub struct Taste {
+    /// Set performer names from personal configuration.
+    pub favorite_djs: Vec<String>,
     /// Normalized artist credits excluded from personal results.
     pub blocked_artists: BTreeSet<String>,
     /// Preferences keyed by recording UUID.
@@ -65,17 +69,30 @@ impl Taste {
         !matches!(rating, Some(Rating::Dislike))
     }
 
-    /// Score an eligible edge. Explicit feedback outranks repeated observations.
-    pub fn weight(&self, from: &str, to: &str, count: usize) -> EdgeWeight {
+    pub(crate) fn favors_performer(&self, credit: &str) -> bool {
+        let credit = artist_key(credit);
+        self.favorite_djs.iter().any(|name| {
+            let name = artist_key(name);
+            !name.is_empty()
+                && (name == credit
+                    || credit
+                        .strip_prefix('@')
+                        .is_some_and(|handle| handle == name.replace(' ', "")))
+        })
+    }
+
+    pub(crate) fn weight(&self, from: &str, to: &str, count: usize, favorite: bool) -> EdgeWeight {
         let evidence = count.min(5);
+        let favorite_dj_bonus = usize::from(favorite) * 8;
         let rating = self.preference(from, to).and_then(|p| p.rating);
         let track_bonus = usize::from(matches!(self.ratings.get(to), Some(Rating::Like))) * 5;
         let transition_bonus = usize::from(matches!(rating, Some(Rating::Like))) * 10;
         EdgeWeight {
             evidence,
+            favorite_dj_bonus,
             track_bonus,
             transition_bonus,
-            total: evidence + track_bonus + transition_bonus,
+            total: evidence + favorite_dj_bonus + track_bonus + transition_bonus,
         }
     }
 
