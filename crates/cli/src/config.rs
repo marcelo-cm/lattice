@@ -5,9 +5,19 @@ use clap::Args;
 use serde::Deserialize;
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Config {
+#[serde(default, deny_unknown_fields)]
+pub struct Config {
     personal: bool,
+    pub session_personal: bool,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            personal: true,
+            session_personal: false,
+        }
+    }
 }
 
 #[derive(Args)]
@@ -25,17 +35,22 @@ impl View {
         if self.personal || self.all {
             return Ok(self.personal);
         }
+        Ok(Config::load()?.personal)
+    }
+}
+
+impl Config {
+    pub fn load() -> Result<Self> {
         let path = match env::var_os("LATTICE_CONFIG") {
             Some(path) => PathBuf::from(path),
             None => crate::app_dir()?.join("config.json"),
         };
         let data = match fs::read(&path) {
             Ok(data) => data,
-            Err(err) if err.kind() == ErrorKind::NotFound => return Ok(true),
+            Err(err) if err.kind() == ErrorKind::NotFound => return Ok(Self::default()),
             Err(err) => return Err(err).context(path.display().to_string()),
         };
-        let config: Config = serde_json::from_slice(&data)
-            .with_context(|| format!("invalid config in {}", path.display()))?;
-        Ok(config.personal)
+        serde_json::from_slice(&data)
+            .with_context(|| format!("invalid config in {}", path.display()))
     }
 }

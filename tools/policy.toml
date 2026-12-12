@@ -6,6 +6,7 @@ lattice-core = ["jiff", "schemars", "serde", "serde_json", "serde_path_to_error"
 
 # A module can only reference the earlier layers listed here.
 [imports]
+session = ["track"]
 doctor = ["graph", "track", "set"]
 track = []
 set = ["track"]
@@ -14,6 +15,7 @@ graph = ["set", "track", "taste"]
 
 # Public domain types must have a designated owner and a Rust doc definition.
 [types]
+session = ["Session", "SessionStep"]
 doctor = ["Audit", "Finding", "Rule", "Coverage"]
 track = ["Track", "Node"]
 set = ["SetDocument", "SetOrigin", "Source", "SourceKind", "Entry", "Selection", "Evidence", "EvidenceKind"]

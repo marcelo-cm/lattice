@@ -5,6 +5,7 @@ mod doctor;
 mod entries;
 mod identity;
 mod recordings;
+mod session;
 mod taste;
 
 use std::path::Path;
@@ -50,11 +51,11 @@ impl Library {
         db.pragma_update(None, "foreign_keys", true)?;
         let version: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         match version {
-            0..=5 => {
+            0..=6 => {
                 let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
                 let current: i64 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))?;
                 ensure!(
-                    (0..=6).contains(&current),
+                    (0..=7).contains(&current),
                     "unsupported library version {current}"
                 );
                 if current == 0 {
@@ -75,9 +76,12 @@ impl Library {
                 if current < 6 {
                     entries::migrate(&tx)?;
                 }
+                if current < 7 {
+                    session::migrate(&tx)?;
+                }
                 tx.commit()?;
             }
-            6 => {}
+            7 => {}
             _ => anyhow::bail!("unsupported library version {version}. Update Lattice first."),
         }
         Ok(Self(db))
@@ -114,6 +118,15 @@ impl Library {
 
     /// Save a validated set or recognize an identical previous import.
     pub fn import(&mut self, input: &str) -> Result<Import> {
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let result = Self::import_in(&tx, input)?;
+        tx.commit()?;
+        Ok(result)
+    }
+
+    fn import_in(tx: &Connection, input: &str) -> Result<Import> {
         let set = SetDocument::parse(input).map_err(anyhow::Error::msg)?;
         let source = set
             .sources
@@ -123,9 +136,6 @@ impl Library {
         ensure!(!url.is_empty(), "primary source URL is empty");
         let portable_id = portable_set_id(url);
 
-        let tx = self
-            .0
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let existing = tx
             .query_row(
                 "SELECT id, document FROM sets WHERE source_url = ?1",
@@ -146,8 +156,7 @@ impl Library {
             params![url, input, portable_id],
         )?;
         let id = tx.last_insert_rowid();
-        recordings::bind_new_set(&tx, id, &portable_id, &set)?;
-        tx.commit()?;
+        recordings::bind_new_set(tx, id, &portable_id, &set)?;
         Ok(Import::Added(id, portable_id))
     }
 

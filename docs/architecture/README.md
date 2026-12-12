@@ -9,6 +9,7 @@ Arrows show allowed dependency directions. [Repository policy](../../tools/polic
 ```text
 Workspace                          Inside lattice-core
 
+                                   session ──▶ track
                                    doctor ──▶ graph, set, track
 lattice ──▶ lattice-storage        graph ──▶ taste ──▶ track
    │              │                  │                 ▲
@@ -55,6 +56,8 @@ Migration 2 adds artist blocks and track ratings. Migration 3 stores optional ra
 Migration 4 freezes existing recording UUIDs, indexes selected entries and adds recording foreign keys to ratings and directional preferences. New recordings receive UUIDv4 IDs. Metadata match keys are used only during import and migration. A graph query reads the bindings and original documents in one SQLite read snapshot.
 
 Migration 5 adds [identity decisions](../features/track-identity/README.md#review-identity-decisions). Active recording redirects project preferences through SQLite views and combine nodes when loading the graph. The original entry bindings stay intact. Doctor checks raw match keys before applying decisions to expected graph endpoints.
+
+Migration 7 adds [manual sessions](../features/sessions/README.md). A partial unique index allows one active session. Each session_steps row captures a recording ID and metadata snapshot or a gap. Undo hides the latest step. Active sessions and closed practices stay outside the graph. A personal close imports the ordered tracklist and links the resulting set in one transaction.
 
 ## Proposed changes
 

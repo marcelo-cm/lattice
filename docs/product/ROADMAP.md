@@ -16,6 +16,7 @@
 | `path` | Find a route with the fewest observed moves in playback order. |
 | `taste` | Save artist blocks and recording ratings. |
 | `next` | Rank observed follow-ups by evidence and preferences, with sources. |
+| `session` | [Log confirmed plays, correct gaps and save a personal set or practice](../features/sessions/README.md). |
 | `doctor` | Audit library integrity, metadata coverage and possible duplicates offline. |
 | `identity` | Find and enrich candidate pairs, preview and merge recordings, confirm aliases, reject matches and undo decisions. |
 
@@ -26,8 +27,8 @@
 | Step | Deliverable | Proof |
 | --- | --- | --- |
 | 1 · Research complete | [Serato feasibility](../integrations/serato/README.md) | Identify a read-only source, its limits and a test for live readiness. No adapter has shipped. |
-| 2 · Next | Manual session | Start, confirm a track, advance, correct and end. Track current and previous plays. An unknown breaks adjacency. A suggestion or an abandoned cue adds no play. |
-| 3 | Replay | Step through an imported set, pause, seek and restart. Use the same session logic. A seek resets context and replay writes no personal history. |
+| 2 · Shipped | Manual session | Start, confirm a track, advance, correct and end. Track current and previous plays. An unknown breaks adjacency. A suggestion or an abandoned cue adds no play. |
+| 3 · Next | Replay | Step through an imported set, pause, seek and restart. Use the same session logic. A seek resets context and replay writes no personal history. |
 | 4 | Session-aware suggestions | Apply taste and a sample availability list, suppress repeats and distinguish personal from external evidence. Show when no observed follow-up is playable. Label any future metadata fallback separately. |
 | 5 | Live terminal | Display the current track, recent plays, ranked choices and input status. Exercise stale input and manual correction in replay. |
 | 6 | Personal history import | Read a supported Serato session snapshot or verified export. Reimport without duplicate plays. Keep unplayed loads out and ambiguous edits open. |

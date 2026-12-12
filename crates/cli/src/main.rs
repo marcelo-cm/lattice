@@ -4,6 +4,7 @@ mod entries;
 mod graph;
 mod identity;
 mod next;
+mod session;
 mod taste;
 
 use std::{env, fs, io::Write, path::PathBuf, process::ExitCode};
@@ -19,6 +20,8 @@ use serde_json::json;
 #[derive(Parser)]
 #[command(name = "lattice", version)]
 enum Cli {
+    /// Log a manual DJ session and optionally save personal history.
+    Session(session::Args),
     /// Inspect, resolve and undo individual set entries.
     #[command(subcommand)]
     Entries(entries::Command),
@@ -167,6 +170,7 @@ fn library() -> Result<Library> {
 
 fn run(command: Cli) -> Result<(String, ExitCode)> {
     let output = match command {
+        Cli::Session(command) => command.run(&mut library()?),
         Cli::Entries(command) => command.run(&library_path()?),
         Cli::Identity(command) => command.run(&library_path()?),
         Cli::Doctor(query) => return query.run(&library_path()?),

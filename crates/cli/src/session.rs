@@ -1,0 +1,131 @@
+use std::io::{self, IsTerminal};
+
+use anyhow::Result;
+use clap::{Subcommand, ValueEnum};
+use lattice_core::session::SessionStep;
+use lattice_storage::Library;
+use serde_json::json;
+
+use crate::{config::Config, graph::resolve};
+
+#[derive(clap::Args)]
+pub struct Args {
+    /// Defaults to terminal interactively and JSON when piped.
+    #[arg(long, global = true, value_enum)]
+    format: Option<Format>,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Clone, ValueEnum)]
+enum Format {
+    Terminal,
+    Json,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Begin a new session.
+    Start,
+    /// Confirm a track by UUID, exact title or unique search term.
+    Play {
+        track: String,
+        #[arg(long, value_parser = clap::value_parser!(u8).range(1..))]
+        deck: Option<u8>,
+    },
+    /// Mark an unidentified track to break the sequence.
+    Gap,
+    /// Retract the last play or gap.
+    Undo,
+    /// Show the current or last session, or look up a session by number.
+    Status { id: Option<i64> },
+    /// Close the session. Practice is the default unless session_personal is enabled.
+    End {
+        /// Save the confirmed sequence as a personal set.
+        #[arg(long, conflicts_with = "practice")]
+        personal: bool,
+        /// Keep only a local session log.
+        #[arg(long)]
+        practice: bool,
+    },
+}
+
+impl Args {
+    pub fn run(self, library: &mut Library) -> Result<String> {
+        let session = match self.command {
+            Command::Start => library.start_session()?,
+            Command::Play { track, deck } => {
+                let graph = library.graph()?;
+                let node = resolve(&graph, &track, "session play")?;
+                library.advance_session(Some(node), deck)?
+            }
+            Command::Gap => library.advance_session(None, None)?,
+            Command::Undo => library.undo_session_step()?,
+            Command::Status { id } => library.session_status(id)?,
+            Command::End { personal, practice } => {
+                let save = personal || (!practice && Config::load()?.session_personal);
+                library.end_session(save)?
+            }
+        };
+        let terminal = self.format.map_or_else(
+            || io::stdout().is_terminal(),
+            |f| matches!(f, Format::Terminal),
+        );
+        let (current, previous) = session.focus();
+        let plays = session.play_count();
+        let moves = session.transition_count();
+        let state = if session.ended_at.is_none() {
+            "active"
+        } else if session.set_id.is_some() {
+            "personal"
+        } else {
+            "practice"
+        };
+        if !terminal {
+            let mut output = json!(session);
+            output["state"] = json!(state);
+            output["current"] = json!(current);
+            output["previous"] = json!(previous);
+            output["plays"] = json!(plays);
+            output["transitions"] = json!(moves);
+            return Ok(serde_json::to_string_pretty(&output)?);
+        }
+        let mut lines = vec![format!(
+            "Session {} · {state} · {plays} plays · {moves} transitions",
+            session.id
+        )];
+        if let Some(set) = session.set_id {
+            lines.push(format!("Saved as personal set {set}"));
+        }
+        if session.steps.is_empty() {
+            lines.push("No plays yet".into());
+        }
+        for (i, step) in session.steps.iter().enumerate() {
+            let marker = if i + 1 == session.steps.len() && state == "active" {
+                "→"
+            } else {
+                " "
+            };
+            lines.push(format!("{marker} {:>2}  {}", i + 1, label(step)));
+        }
+        Ok(lines.join("\n"))
+    }
+}
+
+fn label(step: &SessionStep) -> String {
+    let Some(track) = &step.track else {
+        return "Unknown track · gap".into();
+    };
+    let mut text = track.title.clone();
+    if let Some(version) = &track.version {
+        text.push_str(&format!(" ({version})"));
+    }
+    text.push_str(&format!(" — {}", track.artists.join(", ")));
+    if !track.featured_artists.is_empty() {
+        text.push_str(&format!(" feat. {}", track.featured_artists.join(", ")));
+    }
+    if let Some(deck) = step.deck {
+        text.push_str(&format!(" · deck {deck}"));
+    }
+    text.replace(char::is_control, " ")
+}

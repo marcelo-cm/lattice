@@ -28,6 +28,8 @@ Generated from core Rust docs and `tools/policy.toml`. Run `just glossary` to re
 | Rule | [doctor](../../crates/core/src/doctor.rs) | A closed library check with a stable code, severity and suggested action. |
 | Selection | [set](../../crates/core/src/set.rs) | A chosen candidate key or an explicit unresolved entry. |
 | Sequence | Product | The order reported by a source. Order alone cannot establish how two recordings were mixed. |
+| Session | [session](../../crates/core/src/session.rs) | An ordered DJ timeline that contributes to personal history only when explicitly saved. |
+| SessionStep | [session](../../crates/core/src/session.rs) | One confirmed recording or unknown position, with its time and optional deck. |
 | Set | Product | An ordered selection of music, planned or performed. |
 | SetDocument | [set](../../crates/core/src/set.rs) | The versioned description of a set and its sources. |
 | SetOrigin | [set](../../crates/core/src/set.rs) | Whether a set documents your own performance or external history. |

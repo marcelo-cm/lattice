@@ -20,6 +20,7 @@ Follow one set through the proposed system.
 3. [Transitions](features/transitions/README.md) describe a move between recordings.
 4. [Graph](features/graph/README.md) connects the evidence across sets so a DJ can explore possible routes.
 5. [Doctor](features/doctor/README.md) checks library integrity and flags possible identity conflicts for review.
+6. [Sessions](features/sessions/README.md) log confirmed plays and optionally save them to personal history.
 
 ## Engineering
 
