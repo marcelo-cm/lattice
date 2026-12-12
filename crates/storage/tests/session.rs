@@ -72,7 +72,12 @@ fn only_personal_close_contributes_confirmed_neighbors() -> Result<()> {
     drop(library);
     let db = rusqlite::Connection::open(&path)?;
     db.execute_batch(
-        "CREATE TABLE legacy AS SELECT * FROM session_steps;
+        "DROP TABLE catalog_members;
+         DROP TABLE catalog_crates;
+         DROP TABLE catalog_assets;
+         DROP TABLE catalog_sync;
+         DROP TABLE pool_tracks;
+         CREATE TABLE legacy AS SELECT * FROM session_steps;
          DROP TABLE session_steps;
          ALTER TABLE legacy RENAME TO session_steps;
          PRAGMA user_version=7;",
