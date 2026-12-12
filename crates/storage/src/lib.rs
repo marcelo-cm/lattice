@@ -1,4 +1,5 @@
 //! Local persistence for Lattice.
+#![deny(missing_docs)]
 
 mod taste;
 
@@ -10,22 +11,33 @@ use lattice_core::set::{SetDocument, portable_set_id};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::Value;
 
+/// A local SQLite library of imported sets and personal preferences.
 pub struct Library(Connection);
 
+/// A set listing without the full entry documents.
 pub struct SetSummary {
+    /// Identifier for this object.
     pub id: i64,
+    /// Stable set UUID derived from the primary source URL.
     pub portable_id: String,
+    /// Display title.
     pub title: String,
+    /// Number of entries including unresolved positions.
     pub entries: i64,
+    /// Primary source URL.
     pub source_url: String,
 }
 
+/// The result of saving a set, with local and portable identifiers.
 pub enum Import {
+    /// The set was inserted.
     Added(i64, String),
+    /// The identical set was already saved.
     Existing(i64, String),
 }
 
 impl Library {
+    /// Open a library and apply pending schema migrations.
     pub fn open(path: &Path) -> Result<Self> {
         let mut db = Connection::open(path)?;
         let version: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
@@ -76,6 +88,7 @@ impl Library {
         Ok(())
     }
 
+    /// Save a validated set or recognize an identical previous import.
     pub fn import(&mut self, input: &str) -> Result<Import> {
         let set = SetDocument::parse(input).map_err(anyhow::Error::msg)?;
         let source = set
@@ -113,6 +126,7 @@ impl Library {
         Ok(Import::Added(id, portable_id))
     }
 
+    /// List saved sets in local ID order.
     pub fn list(&self) -> Result<Vec<SetSummary>> {
         let mut query = self.0.prepare(
             "SELECT id, json_extract(document, '$.title'),
@@ -131,6 +145,7 @@ impl Library {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Derive the graph from the saved set documents.
     pub fn graph(&self) -> Result<Graph> {
         let mut graph = Graph::default();
         let mut query = self
@@ -138,12 +153,13 @@ impl Library {
             .prepare("SELECT document FROM sets ORDER BY portable_id")?;
         let documents = query.query_map([], |row| row.get::<_, String>(0))?;
         for document in documents {
-            let set = SetDocument::parse(&document?).map_err(anyhow::Error::msg)?;
+            let set = SetDocument::parse_saved(&document?).map_err(anyhow::Error::msg)?;
             graph.add_set(set).map_err(anyhow::Error::msg)?;
         }
         Ok(graph)
     }
 
+    /// Read the original JSON by local ID or portable UUID.
     pub fn inspect(&self, id: &str) -> Result<String> {
         self.0
             .query_row(

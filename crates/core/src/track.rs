@@ -1,0 +1,71 @@
+//! Recording metadata, graph identity and text normalization.
+
+use std::collections::BTreeMap;
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+/// A particular recording or edit with its credited artists and identifiers.
+#[derive(Deserialize, JsonSchema, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Track {
+    /// Display title.
+    pub title: String,
+    /// Primary credits in source order.
+    #[serde(default)]
+    pub artists: Vec<String>,
+    /// Featured credits in source order.
+    #[serde(default)]
+    pub featured_artists: Vec<String>,
+    /// Remix or edit label.
+    pub version: Option<String>,
+    /// External identifiers keyed by provider.
+    #[serde(default)]
+    pub external_ids: BTreeMap<String, String>,
+}
+
+/// One identified recording and its occurrence count in the graph.
+#[derive(Serialize)]
+pub struct Node {
+    /// Identifier for this object.
+    pub id: String,
+    /// Recording metadata.
+    #[serde(flatten)]
+    pub track: Track,
+    /// Number of selected appearances.
+    pub occurrences: usize,
+}
+
+pub(crate) fn normalize(text: &str) -> String {
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+pub(crate) fn track_id(
+    track: &Track,
+    set_id: &str,
+    entry_key: &str,
+) -> serde_json::Result<String> {
+    let artists: Vec<_> = track.artists.iter().map(|a| normalize(a)).collect();
+    let featured: Vec<_> = track
+        .featured_artists
+        .iter()
+        .map(|a| normalize(a))
+        .collect();
+    let title = normalize(&track.title);
+    // A bare title cannot establish that two sets used the same recording.
+    let incomplete = title.is_empty() || artists.iter().all(String::is_empty);
+    let identity = serde_json::to_vec(&(
+        "lattice:track:v1",
+        title,
+        artists,
+        featured,
+        track.version.as_deref().map(normalize),
+        &track.external_ids,
+        incomplete.then_some((set_id, entry_key)),
+    ))?;
+    Ok(Uuid::new_v5(&Uuid::NAMESPACE_URL, &identity).to_string())
+}

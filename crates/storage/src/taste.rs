@@ -17,6 +17,7 @@ impl Library {
         Ok(())
     }
 
+    /// Set or remove a block for a complete artist credit.
     pub fn set_artist_block(&self, name: &str, blocked: bool) -> Result<()> {
         let key = artist_key(name);
         ensure!(!key.is_empty(), "provide an artist name");
@@ -29,6 +30,7 @@ impl Library {
         Ok(())
     }
 
+    /// Replace or clear the preference for one recording.
     pub fn rate(&self, id: &str, rating: Option<Rating>) -> Result<()> {
         if let Some(value) = rating {
             self.0.execute(
@@ -43,6 +45,7 @@ impl Library {
         Ok(())
     }
 
+    /// Read all personal preferences.
     pub fn taste(&self) -> Result<Taste> {
         let mut artists = self.0.prepare("SELECT name FROM blocked_artists")?;
         let blocked_artists = artists

@@ -28,7 +28,9 @@ Run `lattice sets schema` to print the current JSON Schema generated from the Ru
 }
 ```
 
-Use `"selected": null` for an unresolved entry. Keep `candidates` present even when empty. Each entry needs at least one observation.
+Use `"selected": null` for an unresolved entry. Keep `candidates` present even when empty. Each entry needs at least one evidence reference.
+
+For new imports, choose the exact source and evidence types in `lattice sets schema`. Older stored documents with unknown labels remain readable and export unchanged. To import such an export into a new library, update those labels to supported values in a copy first.
 
 The CLI also checks rules across fields. Entry keys must be unique. Source references must exist in the set. Candidate references must exist in the same entry. A marker must fall before the end of the primary recording when its duration is known. Evidence times belong to their own sources. Entries can overlap or repeat a track.
 

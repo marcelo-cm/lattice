@@ -3,102 +3,97 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde::Serialize;
-use uuid::Uuid;
 
-use crate::set::{Selection, SetDocument, Track, portable_set_id};
+use crate::set::{Selection, SetDocument, portable_set_id};
 use crate::taste::{Rating, Taste};
+pub use crate::track::Node;
+use crate::track::{normalize, track_id};
 
+/// Tracks and the directed sequences supported by imported evidence.
 #[derive(Default)]
 pub struct Graph {
     tracks: BTreeMap<String, Node>,
     edges: BTreeMap<(String, String), Vec<Observation>>,
 }
 
-#[derive(Serialize)]
-pub struct Node {
-    pub id: String,
-    #[serde(flatten)]
-    pub track: Track,
-    pub occurrences: usize,
-}
-
+/// An entry key and optional listening marker in one set.
 #[derive(Clone, Serialize)]
 pub struct Position {
+    /// Key within the source set.
     pub entry_key: String,
+    /// Optional listening marker on this source in milliseconds.
     pub marker_ms: Option<u64>,
 }
 
+/// One source reporting two adjacent selected entries in playback order.
 #[derive(Serialize)]
 pub struct Observation {
+    /// Portable set UUID.
     pub set_id: String,
+    /// Title supplied by the set document.
     pub set_title: String,
+    /// Primary source URL.
     pub source_url: String,
+    /// Earlier endpoint.
     pub from: Position,
+    /// Later endpoint.
     pub to: Position,
 }
 
+/// A directed recording pair with all observations of that order. The CLI exposes these through transitions.
 #[derive(Serialize)]
-pub struct Transition<'a> {
+pub struct ObservedSequence<'a> {
+    /// Earlier endpoint.
     pub from: &'a Node,
+    /// Later endpoint.
     pub to: &'a Node,
+    /// Number of observations.
     pub count: usize,
+    /// Source records supporting this pair.
     pub observations: &'a [Observation],
 }
 
+/// The endpoint used to look up incoming or outgoing sequences.
 pub enum Direction {
+    /// Look for successors.
     From,
+    /// Look for predecessors.
     To,
 }
 
+/// A possible next recording backed by observations. Showing it adds no plays or endorsements.
 #[derive(Serialize)]
 pub struct Suggestion<'a> {
+    /// Recording metadata.
     pub track: &'a Node,
+    /// Whether a like contributed to the current ranking.
     pub liked: bool,
+    /// Number of observations.
     pub count: usize,
+    /// Source records supporting this pair.
     pub observations: &'a [Observation],
 }
 
+/// A query result containing a focus track, recordings and directed links.
 #[derive(Serialize)]
 pub struct Subgraph<'a> {
+    /// Focus recording ID.
     pub center: &'a str,
+    /// Recordings in the result.
     pub nodes: Vec<&'a Node>,
+    /// Observed pairs in the result.
     pub edges: Vec<Link<'a>>,
 }
 
+/// A directed pair of track IDs and its observations.
 #[derive(Serialize)]
 pub struct Link<'a> {
+    /// Earlier endpoint.
     pub from: &'a str,
+    /// Later endpoint.
     pub to: &'a str,
+    /// Source records supporting this pair.
     pub observations: &'a [Observation],
-}
-
-pub(crate) fn normalize(text: &str) -> String {
-    text.split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_lowercase()
-}
-
-fn track_id(track: &Track, set_id: &str, entry_key: &str) -> serde_json::Result<String> {
-    let artists: Vec<_> = track.artists.iter().map(|a| normalize(a)).collect();
-    let featured: Vec<_> = track
-        .featured_artists
-        .iter()
-        .map(|a| normalize(a))
-        .collect();
-    let title = normalize(&track.title);
-    // A bare title cannot establish that two sets used the same recording.
-    let incomplete = title.is_empty() || artists.iter().all(String::is_empty);
-    let identity = serde_json::to_vec(&(
-        "lattice:track:v1",
-        title,
-        artists,
-        featured,
-        track.version.as_deref().map(normalize),
-        &track.external_ids,
-        incomplete.then_some((set_id, entry_key)),
-    ))?;
-    Ok(Uuid::new_v5(&Uuid::NAMESPACE_URL, &identity).to_string())
 }
 
 impl Graph {
@@ -155,6 +150,7 @@ impl Graph {
         })
     }
 
+    /// Collect nearby recordings in either direction while retaining edge direction.
     pub fn neighborhood(&self, id: &str, depth: usize) -> Option<Subgraph<'_>> {
         let center = self.tracks.get(id)?.id.as_str();
         let mut neighbors: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
@@ -197,6 +193,7 @@ impl Graph {
         })
     }
 
+    /// Match by UUID, exact title or search text in that order.
     pub fn resolve(&self, query: &str) -> Vec<&Node> {
         if let Some(node) = self.tracks.get(query) {
             return vec![node];
@@ -211,6 +208,7 @@ impl Graph {
         if exact.is_empty() { matches } else { exact }
     }
 
+    /// Add consecutive selected entries without bridging unresolved positions.
     pub fn add_set(&mut self, set: SetDocument) -> Result<(), String> {
         let source = set
             .sources
@@ -253,6 +251,7 @@ impl Graph {
         Ok(())
     }
 
+    /// Match recording titles, versions and credits.
     pub fn search(&self, query: &str) -> Vec<&Node> {
         let query = normalize(query);
         self.tracks
@@ -287,7 +286,12 @@ impl Graph {
         Some(choices)
     }
 
-    pub fn transitions(&self, id: &str, direction: Direction) -> Option<Vec<Transition<'_>>> {
+    /// Group observations by directed pair in descending frequency order.
+    pub fn transitions(
+        &self,
+        id: &str,
+        direction: Direction,
+    ) -> Option<Vec<ObservedSequence<'_>>> {
         self.tracks.get(id)?;
         let mut results = Vec::new();
         for ((from, to), observations) in &self.edges {
@@ -296,7 +300,7 @@ impl Graph {
                 Direction::To => to,
             };
             if endpoint == id {
-                results.push(Transition {
+                results.push(ObservedSequence {
                     from: &self.tracks[from],
                     to: &self.tracks[to],
                     count: observations.len(),
