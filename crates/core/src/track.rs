@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 mod matching;
-pub use matching::recording_pairs;
+pub use matching::{compact, recording_pairs};
 
 /// A particular recording or edit with its credited artists and identifiers.
 #[derive(Deserialize, JsonSchema, Serialize)]

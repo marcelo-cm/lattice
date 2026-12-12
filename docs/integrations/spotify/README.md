@@ -2,13 +2,17 @@
 
 [Architecture](../../architecture/data-model.md) · [Documentation](../../README.md)
 
-Lattice runs offline. Skip this page to import sets, inspect the graph or get recommendations. The current CLI has no Spotify commands. The manual check below never opens the library.
+Lattice runs offline by default. After step 2 below, run `lattice identity enrich --spotify` for optional catalog display alongside [MusicBrainz evidence](../../features/track-identity/README.md#catalog-evidence). Step 3 is a standalone diagnostic.
+
+Only the explicit flag enables Spotify. Lattice reads the Keychain item using macOS security, exchanges the credential for an in-memory token and sends title and first artist to [Spotify Search](https://developer.spotify.com/documentation/web-api/reference/search). It shows up to ten US market results per search in provider order with Spotify links. Search results can include unrelated versions. Keep Spotify fields for human display and follow the links to inspect them. Omit the flag for agent work, saved reports and analysis.
+
+If Keychain access fails or the app lacks access, inspect the error under `lookups[].spotify`. A 401, 403 or 429 stops further Spotify calls for that run. MusicBrainz continues independently. No token, credentials or catalog data are saved to the library.
 
 ## Scope
 
 Use your own registered app for a private installation. The [Client Credentials flow](https://developer.spotify.com/documentation/web-api/tutorials/client-credentials-flow) authenticates an app for eligible catalog requests. It needs no user refresh token. Never distribute a shared secret in a binary. For future user sign-in, evaluate [authorization with PKCE](https://developer.spotify.com/documentation/web-api/tutorials/code-pkce-flow) separately.
 
-The [Spotify Developer Policy, section III](https://developer.spotify.com/policy) restricts analysis and AI ingestion of Spotify content. Keep responses out of model prompts, training, scoring, benchmarks and shared fixtures. Personal use alone does not establish an exception. Review access, display, attribution and retention terms before shipping an adapter. A successful token exchange only verifies connectivity.
+The [Spotify Developer Policy, section III](https://developer.spotify.com/policy) restricts analysis and AI ingestion of Spotify content. Keep responses out of model prompts, training, scoring, benchmarks and shared fixtures. Personal use alone does not establish an exception. A successful token exchange only verifies connectivity.
 
 ## Set up a local check today
 

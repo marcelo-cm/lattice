@@ -35,6 +35,23 @@ Compare compact titles with normalized Levenshtein similarity from `strsim`. Kee
 
 Check the actual edit before merging, particularly when guest credits differ. The first and second UUIDs are in stable order. Choose which recording to keep before using `identity preview`. Route impact never increases match priority.
 
+## Catalog evidence
+
+Run `lattice identity enrich` to send the title and first artist of each local pair to [MusicBrainz recording search](https://musicbrainz.org/doc/MusicBrainz_API/Search#Recording). This is an explicit network operation using macOS system curl. The library remains read-only. Add [`--spotify`](../../integrations/spotify/README.md) for human catalog display only.
+
+Each side references a zero-based index in `lookups`. Identical searches ignoring case share a response within the command. Review the first 25 results per query and check `total` for truncation. Follow an identifier at `https://musicbrainz.org/recording/<id>`. Lattice [paces requests](https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting) and retries transient transport failures and 503s twice. Inspect each lookup for errors even when the command succeeds.
+
+For a listing without a version, `musicbrainz_evidence` keeps non-video results with an ISRC, matching compact title and ordered credits including guests, and either no disambiguation or a clean or explicit label. This intentionally skips labeled DJ excerpts. Named local edits need manual review. A release title is one example from the catalog. Durations are milliseconds.
+
+| Pair comparison | Interpretation |
+| --- | --- |
+| `distinct_catalog_options` | Both sides have plausible catalog recordings with no shared recording ID or ISRC. Check for separate versions. |
+| `shared_catalog_evidence` | At least one recording ID or ISRC overlaps. Other versions may also fit. |
+| `insufficient_evidence` | At least one side lacks a qualifying result. |
+| `lookup_failed` | A MusicBrainz search failed or was rate limited. Retry later. |
+
+These labels describe catalog options. They cannot establish what a DJ played. The command never merges, rejects, stores results or changes graph weights.
+
 ## Review identity decisions
 
 Two listings may credit the same DJ differently or omit a featured artist. Start with `lattice doctor --format json`. ART001 lists set UUIDs. REC002 lists recording UUIDs. Use recording UUIDs for preview, merge and reject. All identity commands return JSON.

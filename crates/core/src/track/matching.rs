@@ -4,7 +4,8 @@ use serde_json::{Value, json};
 
 use crate::track::{Node, normalize};
 
-fn compact(text: &str) -> String {
+/// Comparable spelling for local and catalog recording reviews.
+pub fn compact(text: &str) -> String {
     normalize(text)
         .chars()
         .filter(|c| c.is_alphanumeric())
