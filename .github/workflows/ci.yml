@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,6 +16,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Check every new commit subject
+        if: github.event_name == 'push'
         shell: bash
         env:
           BEFORE: ${{ github.event.before }}
