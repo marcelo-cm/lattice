@@ -5,6 +5,8 @@ use clap::{Args, ValueEnum};
 use lattice_core::graph::{Graph, Node, Subgraph};
 use lattice_storage::Library;
 
+use crate::config::View;
+
 mod terminal;
 
 #[derive(Args)]
@@ -14,9 +16,8 @@ pub struct Query {
     /// Maximum number of links from the center, ignoring direction.
     #[arg(long, default_value_t = 1)]
     depth: usize,
-    /// Exclude blocked artists and disliked tracks.
-    #[arg(long)]
-    personal: bool,
+    #[command(flatten)]
+    view: View,
     #[arg(long, value_enum, default_value = "terminal")]
     format: Format,
 }
@@ -27,9 +28,8 @@ pub struct PathQuery {
     from: String,
     /// Destination track UUID, title or unique search term.
     to: String,
-    /// Exclude blocked artists and disliked tracks.
-    #[arg(long)]
-    personal: bool,
+    #[command(flatten)]
+    view: View,
     #[arg(long, value_enum, default_value = "terminal")]
     format: Format,
 }
@@ -65,7 +65,7 @@ impl PathQuery {
         let to = resolve(&graph, &self.to, "path").context("destination track")?;
         let message = format!("no observed path from {} to {}", label(from), label(to));
         let (start, end) = (from.id.clone(), to.id.clone());
-        if self.personal {
+        if self.view.personal()? {
             let taste = library.taste()?;
             ensure!(taste.allows(from), "starting track excluded by taste");
             ensure!(taste.allows(to), "destination track excluded by taste");
@@ -80,7 +80,7 @@ impl Query {
     pub fn render(self, library: &Library) -> Result<String> {
         let mut graph = library.graph()?;
         let center = resolve(&graph, &self.track, "graph")?.id.clone();
-        if self.personal {
+        if self.view.personal()? {
             graph.apply_taste(&library.taste()?);
         }
         let view = graph
@@ -100,7 +100,7 @@ impl Format {
     }
 }
 
-fn label(node: &Node) -> String {
+pub(super) fn label(node: &Node) -> String {
     let track = &node.track;
     let mut text = track.title.clone();
     if let Some(version) = &track.version {

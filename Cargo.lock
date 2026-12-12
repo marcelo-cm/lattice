@@ -241,6 +241,7 @@ dependencies = [
  "clap",
  "lattice-core",
  "lattice-storage",
+ "serde",
  "serde_json",
  "unicode-width",
 ]

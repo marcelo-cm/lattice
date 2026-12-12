@@ -6,6 +6,7 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::set::{Selection, SetDocument, Track, portable_set_id};
+use crate::taste::{Rating, Taste};
 
 #[derive(Default)]
 pub struct Graph {
@@ -47,6 +48,14 @@ pub struct Transition<'a> {
 pub enum Direction {
     From,
     To,
+}
+
+#[derive(Serialize)]
+pub struct Suggestion<'a> {
+    pub track: &'a Node,
+    pub liked: bool,
+    pub count: usize,
+    pub observations: &'a [Observation],
 }
 
 #[derive(Serialize)]
@@ -94,7 +103,7 @@ fn track_id(track: &Track, set_id: &str, entry_key: &str) -> serde_json::Result<
 
 impl Graph {
     /// Remove excluded recordings and incident edges without joining their neighbors.
-    pub fn apply_taste(&mut self, taste: &crate::taste::Taste) {
+    pub fn apply_taste(&mut self, taste: &Taste) {
         self.tracks.retain(|_, node| taste.allows(node));
         let tracks = &self.tracks;
         self.edges
@@ -259,6 +268,23 @@ impl Graph {
                     .any(|value| normalize(value).contains(&query))
             })
             .collect()
+    }
+
+    /// Prefer liked recordings, preserving count and UUID order within each group.
+    pub fn suggestions(&self, id: &str, taste: &Taste) -> Option<Vec<Suggestion<'_>>> {
+        let mut choices = Vec::new();
+        for edge in self.transitions(id, Direction::From)? {
+            if edge.to.id != id && taste.allows(edge.to) {
+                choices.push(Suggestion {
+                    track: edge.to,
+                    liked: matches!(taste.ratings.get(&edge.to.id), Some(Rating::Like)),
+                    count: edge.count,
+                    observations: edge.observations,
+                });
+            }
+        }
+        choices.sort_by_key(|choice| !choice.liked);
+        Some(choices)
     }
 
     pub fn transitions(&self, id: &str, direction: Direction) -> Option<Vec<Transition<'_>>> {

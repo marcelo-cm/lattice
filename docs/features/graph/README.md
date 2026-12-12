@@ -32,23 +32,43 @@ Supply a title, unique search term or UUID for each endpoint. The CLI follows pl
 
 A route can switch sets at a shared recording. Each step has evidence, but the full route may never have been played together. JSON lists nodes and edges in order, marks the start as `center` and includes every source observation for each step. Path length says nothing about mix quality.
 
+## Choose the next track
+
+```sh
+lattice next "Vroom Vroom"
+lattice next "Vroom Vroom" --format json
+lattice next "Vroom Vroom" --all
+```
+
+Only recordings observed immediately after the starting track qualify. The current recording is never suggested as its own follow-up. Liked tracks come first, then higher observation counts within each group. UUID order breaks ties. Equal counts alone give no musical preference.
+
+Each result lists its source sets and the next track's listening marker in minutes and seconds when available. JSON includes all source observations and returns an empty suggestions array if nothing qualifies. In full history mode the CLI ignores ratings, so no suggestions are marked liked.
+
 ## Personal views
 
-If a set goes A → B → C and you dislike B, hiding B also removes both moves. A → C needs its own observation. Add `--personal` to `graph` or `path` to filter before traversal. The default commands still show the full history.
+The `graph`, `path` and `next` commands apply taste preferences by default. If a set goes A → B → C and you dislike B, hiding B also removes both moves. A → C needs its own observation. Track search, raw transitions and set commands still show the original history.
+
+The optional file `~/Library/Application Support/Lattice/config.json` sets the default. Set `LATTICE_CONFIG` to use a different file. Missing files default to personal mode. Use `--all` or `--personal` to override the file for one command.
+
+```json
+{ "personal": true }
+```
+
+Set `personal` to `false` for full history by default.
 
 ```sh
 lattice taste block-artist "Guest DJ"
 lattice taste like "Neverender"
 lattice taste dislike "Go Ahead"
 lattice taste check "Go Ahead"
-lattice graph "Neverender" --personal
-lattice path "The Boy" "Neverender" --personal
+lattice graph "Neverender"
+lattice path "The Boy" "Neverender"
 lattice taste list
 lattice taste clear "Go Ahead"
 lattice taste unblock-artist "Guest DJ"
 ```
 
-Artist blocks match complete primary and featured credits across present and future imports, ignoring case and extra whitespace. Aliases and uncredited samples need separate review. A blocked collaborator excludes the recording even if you like it. Likes are stored for later use and do not affect ranking. Ratings use the recording UUID, so other edits keep their own preferences. Use a UUID from `tracks search` for ambiguous titles.
+Artist blocks match complete primary and featured credits across present and future imports, ignoring case and extra whitespace. Aliases and uncredited samples need separate review. A blocked collaborator excludes the recording even if you like it. Likes affect only the ordering of next tracks. Ratings use the recording UUID, so other edits keep their own preferences. Use a UUID from `tracks search` for ambiguous titles.
 
 Preferences live in the local SQLite library and stay out of set exports.
 

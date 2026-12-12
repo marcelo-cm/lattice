@@ -1,4 +1,6 @@
+mod config;
 mod graph;
+mod next;
 mod taste;
 
 use std::{env, fs, io::Write, path::PathBuf, process::ExitCode};
@@ -18,6 +20,8 @@ enum Cli {
     Graph(graph::Query),
     /// Find a shortest path following observed transitions in playback order.
     Path(graph::PathQuery),
+    /// Suggest tracks observed immediately after this recording.
+    Next(next::Query),
     /// Manage local artist blocks and recording preferences.
     #[command(subcommand)]
     Taste(taste::Command),
@@ -69,13 +73,17 @@ enum Sets {
     },
 }
 
+fn app_dir() -> Result<PathBuf> {
+    let home = env::home_dir().context("cannot locate home directory")?;
+    Ok(home.join("Library/Application Support/Lattice"))
+}
+
 fn library() -> Result<Library> {
     let path = if let Some(path) = env::var_os("LATTICE_DB") {
         ensure!(!path.is_empty(), "LATTICE_DB requires a file path");
         PathBuf::from(path)
     } else {
-        let home = env::home_dir().context("set LATTICE_DB to a database path")?;
-        let dir = home.join("Library/Application Support/Lattice");
+        let dir = app_dir()?;
         fs::create_dir_all(&dir).with_context(|| format!("cannot create {}", dir.display()))?;
         dir.join("library.sqlite3")
     };
@@ -86,6 +94,7 @@ fn run(command: Cli) -> Result<String> {
     match command {
         Cli::Graph(query) => query.render(&library()?),
         Cli::Path(query) => query.render(&library()?),
+        Cli::Next(query) => query.render(&library()?),
         Cli::Taste(command) => command.run(&library()?),
         Cli::Sets(sets) => run_sets(sets),
         Cli::Tracks(Tracks::Search { query }) => {
