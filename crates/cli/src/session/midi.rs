@@ -133,7 +133,10 @@ impl Listener {
     }
 
     pub(super) fn render(&self, decks: &[Option<String>; 2]) -> String {
-        self.panel.lock().map(|p| p.render(decks)).unwrap_or_default()
+        self.panel
+            .lock()
+            .map(|p| p.render(decks))
+            .unwrap_or_default()
     }
 }
 
