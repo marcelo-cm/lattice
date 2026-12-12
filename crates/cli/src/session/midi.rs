@@ -146,3 +146,21 @@ impl Drop for Listener {
         let _ = self.child.wait();
     }
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn swift_demo_drives_panel() -> anyhow::Result<()> {
+    let output = Command::new("/usr/bin/swift")
+        .args(["../../tools/rev1-midi.swift", "--demo"])
+        .output()?;
+    let errors = String::from_utf8_lossy(&output.stderr);
+    anyhow::ensure!(output.status.success(), "{errors}");
+    let mut panel = Panel::default();
+    for line in std::str::from_utf8(&output.stdout)?.lines() {
+        panel.update(serde_json::from_str(line)?);
+    }
+    assert_eq!(panel.channels, [None, Some(50)]);
+    assert_eq!(panel.cross, Some(100));
+    assert_eq!(panel.press.map(|(deck, _)| deck), Some(1));
+    Ok(())
+}

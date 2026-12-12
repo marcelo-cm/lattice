@@ -13,15 +13,17 @@ setup:
     hooks=$(git config --get core.hooksPath || true)
     case "$hooks" in
         ""|.githooks) git config --local core.hooksPath .githooks ;;
-        *) echo "Existing hooks at $hooks. Keep them and call .githooks/commit-msg." >&2; exit 1 ;;
+        *) echo "Existing hooks at $hooks. Chain both hooks in .githooks." >&2; exit 1 ;;
     esac
 
 # Run the same checks as CI.
 check: policy lint deps test
     cargo build --workspace --locked
     uv run tools/policy.py --commands
+    uv run --no-project tools/replay.py
 
 policy:
+    uv run --no-project tools/privacy.py
     uv run tools/policy.py
     sh tools/commit-examples.sh
 

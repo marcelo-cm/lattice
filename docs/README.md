@@ -28,6 +28,6 @@ Start with [Serato feasibility and the performance Mac checks](integrations/sera
 
 Read the [recording identity proposal](architecture/data-model.md), its [research](architecture/data-research.md) and the [optional Spotify setup](integrations/spotify/README.md).
 
-The [draft charter](../CHARTER.md) describes how to judge an implementation. The [architecture overview](architecture/README.md) describes the Rust workspace and SQLite storage. Recognition providers remain open.
+The [charter](../CHARTER.md) describes how to judge an implementation. The [enforcement audit](architecture/enforcement.md) identifies where guidance still depends on contributors remembering it. The [architecture overview](architecture/README.md) describes the Rust workspace and SQLite storage. Recognition providers remain open.
 
 Keep feature work in `docs/features/<feature>/`. Add integration research under `docs/integrations/<source>/` and interface contracts under `docs/interfaces/<interface>/` as those efforts begin.

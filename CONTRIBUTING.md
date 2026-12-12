@@ -10,7 +10,7 @@ Install Rust through rustup with a stable toolchain. On macOS, run `brew install
 | `just fix` | Refresh the glossary and format Rust. |
 | `just deps` | Find unused dependencies and check RustSec advisories and package sources. |
 | `just test` | Run workspace tests. |
-| `just policy` | Check Cargo boundaries, Rust imports, public terms, generated docs and commit examples. |
+| `just policy` | Check indexed files for private data, Cargo boundaries, Rust imports, public terms, generated docs, local links, feature registration and commit examples. |
 
 Update [policy.toml](tools/policy.toml) when introducing a direct dependency, core module or public domain type. Use explicit `crate::module::Item` paths. Define each public type in its leading Rust doc comment. Product concepts without a Rust type live in the policy file. Run `just glossary` after a change and commit the generated Markdown. Keep the shipped command table in the roadmap aligned with CLI help. Lint exceptions require an explanation using `reason`.
 
@@ -27,7 +27,9 @@ Use synthetic examples. Keep personal listening history, private links, local fi
 
 Enable immediate commit feedback once per clone with `git config --local core.hooksPath .githooks`. This replaces the active hook path for this clone, so check for existing hooks first.
 
-The hook blocks invalid subjects locally. CI applies the same check to every new commit after a push. A clone without the hook can still push an invalid subject.
+The pre-commit hook screens staged files for audio, SQLite databases, raw set documents, home paths and common credential patterns. Use synthetic examples in Markdown. Review staged data yourself for private context and secrets the detector may miss. The commit-msg hook checks subjects.
+
+CI checks the final snapshot for privacy and each new commit subject after publication. Enable both hooks locally. See the [enforcement audit](docs/architecture/enforcement.md) for coverage and limits.
 
 1. Start on `main` and run `git pull --ff-only`.
 2. Commit one focused change. Push with `git push origin main`.

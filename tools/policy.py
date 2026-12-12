@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["tree-sitter==0.25.2", "tree-sitter-rust==0.24.0"]
+# dependencies = ["tree-sitter==0.25.2", "tree-sitter-rust==0.24.0", "markdown-it-py==4.0.0"]
 # ///
 """Keep the workspace dependency policy and product vocabulary in sync."""
 import argparse
@@ -10,8 +10,10 @@ import subprocess
 import tomllib
 from graphlib import TopologicalSorter
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 import tree_sitter_rust
+from markdown_it import MarkdownIt
 from tree_sitter import Language, Parser
 
 POLICY = tomllib.loads(Path("tools/policy.toml").read_text())
@@ -72,7 +74,8 @@ def inspect(module, code, terms, layer="imports", nested=False):
             require(name is not None, f"{module}: use an explicit module path")
             target = text(name).removeprefix("r#")
             if target != module:
-                boundary(f"{layer}/{module}", [target], POLICY[layer][module])
+                allowed = POLICY[layer] if module == "<root>" else POLICY[layer][module]
+                boundary(f"{layer}/{module}", [target], allowed)
         if layer != "imports":
             continue
         if node.type not in ("struct_item", "enum_item", "type_item", "union_item", "trait_item"):
@@ -117,6 +120,7 @@ def module_imports():
                                 ("storage", "lib.rs", {"Library", "Import", "SetSummary"})]:
         base = Path("crates") / layer / "src"
         rules = POLICY[layer]
+        inspect("<root>", (base / root).read_bytes(), {}, layer)
         paths = [p for p in base.rglob("*.rs") if p != base / root]
         owners = {p.relative_to(base).parts[0].removesuffix(".rs") for p in paths}
         require(owners == set(rules), f"Update {layer} module owners")
@@ -158,7 +162,9 @@ def glossary():
 
 
 def rejection_examples():
+    inspect("<root>", b"fn run() { session::run(); }", {}, "cli")
     for action, expected in [
+        (lambda: inspect("<root>", b"use lattice_core::graph::EdgeWeight;", {}, "cli"), "EdgeWeight"),
         (lambda: boundary("core", ["rusqlite"], POLICY["dependencies"]["lattice-core"]), "rusqlite"),
         (lambda: inspect("session", b"use crate::graph::resolve;", {}, "cli"), "graph"),
         (lambda: inspect("taste", b"use crate::identity as ids;", {}, "storage"), "identity"),
@@ -177,6 +183,32 @@ def rejection_examples():
             require(expected in str(error), str(error))
         else:
             raise ValueError(f"Policy failed to reject example for {expected}")
+
+
+def documentation():
+    parser = MarkdownIt()
+    index = Path("docs/README.md")
+    indexed = set()
+    files = subprocess.check_output(["git", "ls-files", "-z", "*.md"]).decode()
+    for file in filter(None, files.split("\0")):
+        source = Path(file)
+        for block in parser.parse(source.read_text()):
+            for token in block.children or []:
+                if token.type not in {"link_open", "image"}:
+                    continue
+                url = urlsplit(token.attrGet("href") or token.attrGet("src") or "")
+                if url.scheme or url.netloc or not url.path:
+                    continue
+                target = (source.parent / unquote(url.path)).resolve()
+                require(target.exists() and target.is_relative_to(Path.cwd()),
+                        f"{source}: broken repository link {url.path}")
+                if source == index:
+                    indexed.add(target)
+    for folder in Path("docs/features").iterdir():
+        if folder.is_dir():
+            readme = folder / "README.md"
+            require(readme.is_file() and readme.resolve() in indexed,
+                    f"Create {readme} and link it from {index}")
 
 
 def commands():
@@ -203,6 +235,7 @@ if __name__ == "__main__":
         path.write_text(glossary())
     else:
         packages()
+        documentation()
         module_imports()
         require(diagram.read_text() == dependencies(), "Dependency drift. Run just glossary")
         rejection_examples()
