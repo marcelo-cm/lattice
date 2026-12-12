@@ -17,6 +17,16 @@ pub struct Query {
     format: Format,
 }
 
+#[derive(Args)]
+pub struct PathQuery {
+    /// Starting track UUID, title or unique search term.
+    from: String,
+    /// Destination track UUID, title or unique search term.
+    to: String,
+    #[arg(long, value_enum, default_value = "terminal")]
+    format: Format,
+}
+
 #[derive(Clone, ValueEnum)]
 enum Format {
     #[value(alias = "ascii")]
@@ -25,28 +35,49 @@ enum Format {
     Json,
 }
 
+fn resolve<'a>(graph: &'a Graph, track: &str, command: &str) -> Result<&'a Node> {
+    ensure!(!track.trim().is_empty(), "provide a track title or ID");
+    let matches = graph.resolve(track);
+    match matches.as_slice() {
+        [] => bail!("no matching track. Run lattice tracks search"),
+        [node] => Ok(node),
+        _ => {
+            let mut message = format!("Multiple matches. Run lattice {command} with an ID:");
+            for node in matches {
+                message.push_str(&format!("\n  {}  {}", node.id, label(node)));
+            }
+            bail!(message)
+        }
+    }
+}
+
+impl PathQuery {
+    pub fn render(self, graph: &Graph) -> Result<String> {
+        let from = resolve(graph, &self.from, "path").context("starting track")?;
+        let to = resolve(graph, &self.to, "path").context("destination track")?;
+        let view = graph
+            .shortest_path(&from.id, &to.id)
+            .with_context(|| format!("no observed path from {} to {}", label(from), label(to)))?;
+        self.format.render(&view)
+    }
+}
+
 impl Query {
     pub fn render(self, graph: &Graph) -> Result<String> {
-        ensure!(!self.track.trim().is_empty(), "provide a track title or ID");
-        let matches = graph.resolve(&self.track);
-        let center = match matches.as_slice() {
-            [] => bail!("no matching track. Run lattice tracks search"),
-            [node] => node,
-            _ => {
-                let mut message = String::from("Multiple matches. Run lattice graph with an ID:");
-                for node in matches {
-                    message.push_str(&format!("\n  {}  {}", node.id, label(node)));
-                }
-                bail!(message)
-            }
-        };
+        let center = resolve(graph, &self.track, "graph")?;
         let view = graph
             .neighborhood(&center.id, self.depth)
             .context("missing center track")?;
-        match self.format {
-            Format::Json => Ok(serde_json::to_string_pretty(&view)?),
-            Format::Terminal => Ok(terminal::render(&view)),
-            Format::Mermaid => Ok(mermaid(&view)),
+        self.format.render(&view)
+    }
+}
+
+impl Format {
+    fn render(self, view: &Subgraph<'_>) -> Result<String> {
+        match self {
+            Format::Json => Ok(serde_json::to_string_pretty(view)?),
+            Format::Terminal => Ok(terminal::render(view)),
+            Format::Mermaid => Ok(mermaid(view)),
         }
     }
 }

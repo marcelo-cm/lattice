@@ -15,6 +15,8 @@ use serde_json::json;
 enum Cli {
     /// Show a track and nearby connections in both directions.
     Graph(graph::Query),
+    /// Find a shortest path following observed transitions in playback order.
+    Path(graph::PathQuery),
     /// Work with DJ set documents.
     #[command(subcommand)]
     Sets(Sets),
@@ -79,6 +81,7 @@ fn library() -> Result<Library> {
 fn run(command: Cli) -> Result<String> {
     match command {
         Cli::Graph(query) => query.render(&library()?.graph()?),
+        Cli::Path(query) => query.render(&library()?.graph()?),
         Cli::Sets(sets) => run_sets(sets),
         Cli::Tracks(Tracks::Search { query }) => {
             let graph = library()?.graph()?;

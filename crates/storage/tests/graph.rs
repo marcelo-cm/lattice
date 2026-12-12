@@ -60,3 +60,34 @@ fn repeated_sequences_keep_both_sources_without_crossing_gaps_or_sets() -> Resul
     }
     Ok(())
 }
+
+#[test]
+fn shortest_path_follows_directed_links_across_sets() -> Result<()> {
+    let mut library = Library::open(Path::new(":memory:"))?;
+    for (id, titles) in [("1", "ABCD"), ("2", "ACE")] {
+        let entries: Vec<_> = titles
+            .chars()
+            .map(|c| entry(&c.to_string(), &c.to_string()))
+            .collect();
+        let set = json!({
+            "schema_version": 1,
+            "title": "Practice",
+            "primary_source": "list",
+            "sources": {"list": {"type": "tracklist", "url": format!("https://example.org/{id}")}},
+            "entries": entries
+        });
+        library.import(&set.to_string())?;
+    }
+    let graph = library.graph()?;
+    let a = graph.resolve("A")[0];
+    let d = graph.resolve("D")[0];
+    let path = graph.shortest_path(&a.id, &d.id).context("A to D")?;
+    assert_eq!(path.edges.len(), 2);
+    assert_eq!(path.nodes[1].track.title, "C");
+    let first = &path.edges[0].observations[0];
+    let second = &path.edges[1].observations[0];
+    assert_eq!(first.source_url, "https://example.org/2");
+    assert_eq!(second.source_url, "https://example.org/1");
+    assert!(graph.shortest_path(&d.id, &a.id).is_none());
+    Ok(())
+}

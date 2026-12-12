@@ -93,6 +93,51 @@ fn track_id(track: &Track, set_id: &str, entry_key: &str) -> serde_json::Result<
 }
 
 impl Graph {
+    /// Fewest observed transitions in playback order. UUID order breaks ties.
+    pub fn shortest_path(&self, from: &str, to: &str) -> Option<Subgraph<'_>> {
+        let start = self.tracks.get(from)?.id.as_str();
+        let end = self.tracks.get(to)?.id.as_str();
+        let mut outgoing = BTreeMap::<_, Vec<_>>::new();
+        for ((a, b), observations) in &self.edges {
+            outgoing.entry(a.as_str()).or_default().push(Link {
+                from: a,
+                to: b,
+                observations,
+            });
+        }
+
+        let mut previous = BTreeMap::new();
+        let mut queue = VecDeque::from([start]);
+        while let Some(id) = queue.pop_front() {
+            if id == end {
+                break;
+            }
+            for edge in outgoing.remove(id).unwrap_or_default() {
+                if edge.to != start && !previous.contains_key(edge.to) {
+                    queue.push_back(edge.to);
+                    previous.insert(edge.to, edge);
+                }
+            }
+        }
+
+        let mut nodes = vec![&self.tracks[end]];
+        let mut edges = Vec::new();
+        let mut current = end;
+        while current != start {
+            let edge = previous.remove(current)?;
+            current = edge.from;
+            nodes.push(&self.tracks[current]);
+            edges.push(edge);
+        }
+        nodes.reverse();
+        edges.reverse();
+        Some(Subgraph {
+            center: start,
+            nodes,
+            edges,
+        })
+    }
+
     pub fn neighborhood(&self, id: &str, depth: usize) -> Option<Subgraph<'_>> {
         let center = self.tracks.get(id)?.id.as_str();
         let mut neighbors: BTreeMap<&str, Vec<&str>> = BTreeMap::new();

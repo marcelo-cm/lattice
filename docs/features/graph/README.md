@@ -20,6 +20,18 @@ The default terminal view marks your track with `◉`. Read from top to bottom. 
 
 Use `--format terminal` or its older alias `--format ascii` for the Unicode diagram. Piping the output or setting `NO_COLOR` disables color. For wide graphs, reduce `--depth` or use `--format mermaid` for a Markdown flowchart. JSON returns the center UUID, nodes and directed edges with source observations.
 
+## Find a path
+
+```sh
+lattice path "Vroom Vroom" "Hot In It"
+lattice path "The Boy" "Go Ahead" --format json
+lattice path "Cheerleader" "Smooth Operator" --format mermaid
+```
+
+Supply a title, unique search term or UUID for each endpoint. The CLI follows playback order and returns one path with the fewest transitions. Breadth-first search visits outgoing tracks in UUID order to break ties. The same track at both ends takes zero moves. If no route exists, the command exits with an error.
+
+A route can switch sets at a shared recording. Each step has evidence, but the full route may never have been played together. JSON lists nodes and edges in order, marks the start as `center` and includes every source observation for each step. Path length says nothing about mix quality.
+
 ## Query the graph
 
 ```sh
