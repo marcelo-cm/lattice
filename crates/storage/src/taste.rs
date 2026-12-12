@@ -48,7 +48,9 @@ impl Library {
         let blocked_artists = artists
             .query_map([], |row| row.get(0))?
             .collect::<rusqlite::Result<_>>()?;
-        let mut tracks = self.0.prepare("SELECT track_id, liked FROM track_ratings")?;
+        let mut tracks = self
+            .0
+            .prepare("SELECT track_id, liked FROM track_ratings")?;
         let ratings = tracks
             .query_map([], |row| {
                 let rating = if row.get::<_, bool>(1)? {
