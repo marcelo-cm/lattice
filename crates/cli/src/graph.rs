@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result, bail, ensure};
-use ascii_dag::RenderOptions;
 use clap::{Args, ValueEnum};
 use lattice_core::graph::{Graph, Node, Subgraph};
+
+mod terminal;
 
 #[derive(Args)]
 pub struct Query {
@@ -12,13 +13,14 @@ pub struct Query {
     /// Maximum number of links from the center, ignoring direction.
     #[arg(long, default_value_t = 1)]
     depth: usize,
-    #[arg(long, value_enum, default_value = "ascii")]
+    #[arg(long, value_enum, default_value = "terminal")]
     format: Format,
 }
 
 #[derive(Clone, ValueEnum)]
 enum Format {
-    Ascii,
+    #[value(alias = "ascii")]
+    Terminal,
     Mermaid,
     Json,
 }
@@ -43,7 +45,7 @@ impl Query {
             .context("missing center track")?;
         match self.format {
             Format::Json => Ok(serde_json::to_string_pretty(&view)?),
-            Format::Ascii => Ok(ascii(&view)),
+            Format::Terminal => Ok(terminal::render(&view)),
             Format::Mermaid => Ok(mermaid(&view)),
         }
     }
@@ -62,49 +64,6 @@ fn label(node: &Node) -> String {
         text.push_str(&format!(" ft. {}", track.featured_artists.join(", ")));
     }
     text.replace(char::is_control, " ")
-}
-
-fn ascii(view: &Subgraph<'_>) -> String {
-    let labels: Vec<_> = view
-        .nodes
-        .iter()
-        .map(|node| {
-            if node.id == view.center {
-                format!("* {}", label(node))
-            } else {
-                label(node)
-            }
-        })
-        .collect();
-    let diagram = draw(view, &labels);
-    if diagram.lines().all(|line| line.chars().count() <= 80) {
-        return diagram;
-    }
-    let mut compact = Vec::new();
-    let mut legend = Vec::new();
-    for (index, node) in view.nodes.iter().enumerate() {
-        let number = index + 1;
-        let mark = if node.id == view.center { "* " } else { "" };
-        let title = node.track.title.replace(char::is_control, " ");
-        compact.push(format!("{mark}{number}. {title}"));
-        legend.push(format!("{number:>2}. {}", labels[index]));
-    }
-    format!("{}\n\n{}", draw(view, &compact), legend.join("\n"))
-}
-
-fn draw(view: &Subgraph<'_>, labels: &[String]) -> String {
-    let mut graph = ascii_dag::Graph::new();
-    let mut ids = BTreeMap::new();
-    for (index, (node, text)) in view.nodes.iter().zip(labels).enumerate() {
-        ids.insert(node.id.as_str(), index);
-        graph.add_node(index, text.as_str());
-    }
-    for edge in &view.edges {
-        graph.add_edge(ids[edge.from], ids[edge.to], None);
-    }
-    let layout = graph.compute_layout();
-    let output = layout.render_string(&RenderOptions::ascii());
-    output.trim_end().to_owned()
 }
 
 fn mermaid(view: &Subgraph<'_>) -> String {

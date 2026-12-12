@@ -16,7 +16,9 @@ Choose a track by UUID, exact title or unique search term. Ambiguous names print
 
 Distance counts links in either direction. The view includes every observed arrow between the tracks in range. Read arrows in playback order. A branch can combine observations from different sets.
 
-The default ASCII diagram marks the center with `*`. Wide layouts switch to numbered titles and a credit list. [ascii-dag](https://github.com/AshutoshMahala/ascii-dag) handles terminal layout. Mermaid prints a flowchart for Markdown. JSON returns the center UUID, nodes and directed edges with source observations.
+The default terminal view marks your track with `◉`. Read from top to bottom. A split shows different tracks played next. A merge shows different ways into a track. When cycles or overlapping branches would make the arrows ambiguous, the CLI prints each directed pair on its own line.
+
+Use `--format terminal` or its older alias `--format ascii` for the Unicode diagram. Piping the output or setting `NO_COLOR` disables color. For wide graphs, reduce `--depth` or use `--format mermaid` for a Markdown flowchart. JSON returns the center UUID, nodes and directed edges with source observations.
 
 ## Query the graph
 
