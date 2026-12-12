@@ -1,0 +1,27 @@
+# Lattice documentation
+
+[Project overview](../README.md) · [Contributing](../CONTRIBUTING.md)
+
+## Product
+
+| Question | Read |
+| --- | --- |
+| What should a DJ be able to do? | [Vision](product/VISION.md) |
+| What gets lost in a set list? | [Problem](product/PROBLEM.md) |
+| What do we mean by a transition? | [Glossary](product/GLOSSARY.md) |
+| What comes first? | [Roadmap](product/ROADMAP.md) |
+
+## Features
+
+Follow one set through the proposed system.
+
+1. [Set import](features/set-import/README.md) preserves the order, gaps and source of each entry.
+2. [Track identity](features/track-identity/README.md) determines which recording an entry refers to.
+3. [Transitions](features/transitions/README.md) describe a move between recordings.
+4. [Graph](features/graph/README.md) connects the evidence across sets so a DJ can explore possible routes.
+
+## Engineering
+
+The [draft charter](../CHARTER.md) describes how to judge an implementation. The [architecture overview](architecture/README.md) describes which decisions belong together. The language, storage engine and recognition providers are open choices.
+
+Keep feature work in `docs/features/<feature>/`. Add integration research under `docs/integrations/<source>/` and interface contracts under `docs/interfaces/<interface>/` as those efforts begin.
