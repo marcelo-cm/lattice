@@ -103,7 +103,9 @@ impl SetDocument {
             if let (Some(marker), Some(duration)) = (entry.marker_ms, self.duration_ms)
                 && marker >= duration
             {
-                return Err(format!("{path}.marker_ms: expected a value below {duration}"));
+                return Err(format!(
+                    "{path}.marker_ms: expected a value below {duration}"
+                ));
             }
             if let Selection::Candidate(key) = &entry.selected {
                 require_key(&entry.candidates, key, &format!("{path}.selected"))?;
