@@ -17,6 +17,7 @@ Generated from core Rust docs and `tools/policy.toml`. Run `just glossary` to re
 | Node | [track](../../crates/core/src/track.rs) | One identified recording and its occurrence count in the graph. |
 | Observation | [graph](../../crates/core/src/graph.rs) | One source reporting two adjacent selected entries in playback order. |
 | ObservedSequence | [graph](../../crates/core/src/graph.rs) | A directed recording pair with all observations of that order. The CLI exposes these through transitions. |
+| OriginStats | [graph](../../crates/core/src/graph.rs) | Frequency of a directed pair within one origin's history. |
 | Path | Product | A route following directed links in playback order. Different steps may come from different sets. |
 | Play | Product | An occurrence of a track being played. A planned entry alone cannot establish a play. |
 | Position | [graph](../../crates/core/src/graph.rs) | An entry key and optional listening marker in one set. |
@@ -25,6 +26,7 @@ Generated from core Rust docs and `tools/policy.toml`. Run `just glossary` to re
 | Sequence | Product | The order reported by a source. Order alone cannot establish how two recordings were mixed. |
 | Set | Product | An ordered selection of music, planned or performed. |
 | SetDocument | [set](../../crates/core/src/set.rs) | The versioned description of a set and its sources. |
+| SetOrigin | [set](../../crates/core/src/set.rs) | Whether a set documents your own performance or external history. |
 | Source | [set](../../crates/core/src/set.rs) | A referenced location that supplies information about a set. |
 | SourceKind | [set](../../crates/core/src/set.rs) | The category of a source document or recording. |
 | Subgraph | [graph](../../crates/core/src/graph.rs) | A query result containing a focus track, recordings and directed links. |
@@ -33,3 +35,4 @@ Generated from core Rust docs and `tools/policy.toml`. Run `just glossary` to re
 | Track | [track](../../crates/core/src/track.rs) | A particular recording or edit with its credited artists and identifiers. |
 | Transition | Product | A DJ’s move between recordings. The technique requires evidence beyond track order. |
 | TransitionPreference | [taste](../../crates/core/src/taste.rs) | A DJ's judgment and optional note for one direction between two recordings. |
+| TransitionStats | [graph](../../crates/core/src/graph.rs) | Historical evidence for a directed pair before ranking or taste filters. |

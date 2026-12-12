@@ -2,7 +2,7 @@
 [dependencies]
 lattice = ["lattice-core", "lattice-storage", "anyhow", "clap", "serde", "serde_json", "unicode-width"]
 lattice-storage = ["lattice-core", "anyhow", "rusqlite", "serde_json"]
-lattice-core = ["schemars", "serde", "serde_json", "serde_path_to_error", "uuid"]
+lattice-core = ["chrono", "schemars", "serde", "serde_json", "serde_path_to_error", "uuid"]
 
 # A module can only reference the earlier layers listed here.
 [imports]
@@ -14,9 +14,9 @@ graph = ["set", "track", "taste"]
 # Public domain types must have a designated owner and a Rust doc definition.
 [types]
 track = ["Track", "Node"]
-set = ["SetDocument", "Source", "SourceKind", "Entry", "Selection", "Evidence", "EvidenceKind"]
+set = ["SetDocument", "SetOrigin", "Source", "SourceKind", "Entry", "Selection", "Evidence", "EvidenceKind"]
 taste = ["Taste", "Rating", "TransitionPreference", "EdgeWeight"]
-graph = ["Graph", "Position", "Observation", "ObservedSequence", "Direction", "Suggestion", "Subgraph", "Link"]
+graph = ["Graph", "Position", "Observation", "OriginStats", "TransitionStats", "ObservedSequence", "Direction", "Suggestion", "Subgraph", "Link"]
 
 [concepts]
 Candidate = "One possible recording for a set entry. Its key is local to that entry."

@@ -30,6 +30,10 @@ Run `lattice sets schema` to print the current JSON Schema generated from the Ru
 
 Use `"selected": null` for an unresolved entry. Keep `candidates` present even when empty. Each entry needs at least one evidence reference.
 
+Set `"origin": "personal"` at the top level only for a session you performed. Omission defaults to `"imported"`, including for previously saved sets. This field travels with the document on export. Check it before importing another DJ's export. A future set plan does not establish a performance.
+
+Use top-level `artists` for credited set performers and `performed_at` for a known performance date (YYYY-MM-DD) or RFC 3339 timestamp. Leave unknown dates absent. The [graph](../graph/README.md#transition-statistics) uses these values without inferring dates from uploads or track credits.
+
 For new imports, choose the exact source and evidence types in `lattice sets schema`. Older stored documents with unknown labels remain readable and export unchanged. To import such an export into a new library, update those labels to supported values in a copy first.
 
 The CLI also checks rules across fields. Entry keys must be unique. Source references must exist in the set. Candidate references must exist in the same entry. A marker must fall before the end of the primary recording when its duration is known. Evidence times belong to their own sources. Entries can overlap or repeat a track.

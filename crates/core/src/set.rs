@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use schemars::{JsonSchema, schema_for};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 pub use crate::track::Track;
@@ -47,6 +47,17 @@ pub fn portable_set_id(source_url: &str) -> String {
     Uuid::new_v5(&Uuid::NAMESPACE_URL, source_url.trim().as_bytes()).to_string()
 }
 
+/// Whether a set documents your own performance or external history.
+#[derive(Clone, Copy, Default, Deserialize, JsonSchema, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SetOrigin {
+    /// External evidence, including older sets without an origin.
+    #[default]
+    Imported,
+    /// An explicitly identified performance by the library owner.
+    Personal,
+}
+
 /// The versioned description of a set and its sources.
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -56,6 +67,9 @@ pub struct SetDocument {
     pub schema_version: u32,
     /// Display title.
     pub title: String,
+    /// Only mark a set personal when you performed it.
+    #[serde(default)]
+    pub origin: SetOrigin,
     /// Primary credits in source order.
     #[serde(default)]
     pub artists: Vec<String>,

@@ -103,6 +103,7 @@ impl Transitions {
             && taste.allows_move(pair.0, pair.1);
         Ok(serde_json::to_string_pretty(&json!({
             "from": from, "to": to, "count": edge.count,
+            "stats": edge.stats,
             "preference": taste.preference(pair.0, pair.1),
             "eligible": eligible,
             "weight": eligible.then(|| taste.weight(pair.0, pair.1, edge.count)),

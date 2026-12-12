@@ -46,6 +46,16 @@ JSON exposes `weight` with `evidence`, `track_bonus`, `transition_bonus` and `to
 
 Each result lists its source sets and the next track's listening marker in minutes and seconds when available. JSON includes all source observations and returns an empty suggestions array if nothing qualifies. In full history mode the CLI ignores ratings, so no suggestions are marked liked.
 
+## Transition statistics
+
+To see whether a move is your own habit or something you heard in other sets, run `lattice transitions check "Vroom Vroom" "Everytime"`. The same `stats` object appears in `transitions from`, `transitions to` and `next --format json`.
+
+For each [set origin](../set-import/README.md), `count` measures A → B and `followups` counts every known successor of A, including repeats. A at the end of a set or before a gap contributes nothing. The `rate` is their ratio before taste filters. If you chose B twice in three opportunities, your personal rate is 2/3 regardless of other DJs' choices. Zero means you chose other tracks every time. Null means there were no known opportunities.
+
+Each origin reports its latest known performance date in the source's calendar. Unparseable values remain on observations as supplied. Each observation includes `origin`, `performed_at` and `set_artists`. Across both origins, `distinct_sets` counts set UUIDs and `distinct_credits` counts nonblank performer names ignoring case and repeated whitespace. Aliases stay separate. A group credit does not identify who made a particular move.
+
+The ranking formula still uses the combined count. The origin split and date have no extra influence on ranking.
+
 ## Personal views
 
 The `graph`, `path` and `next` commands apply taste preferences by default. If a set goes A → B → C and you dislike B, hiding B also removes both moves. A → C needs its own observation. Track search, raw transitions and set commands still show the original history.

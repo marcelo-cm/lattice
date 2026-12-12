@@ -63,6 +63,47 @@ fn repeated_sequences_keep_both_sources_without_crossing_gaps_or_sets() -> Resul
 }
 
 #[test]
+fn personal_rates_use_known_followups_and_keep_imported_history_separate() -> Result<()> {
+    let mut library = Library::open(Path::new(":memory:"))?;
+    let mut set = json!({
+        "schema_version": 1,
+        "title": "Reference",
+        "artists": ["DJ One"],
+        "primary_source": "list",
+        "sources": {"list": {"type": "tracklist", "url": "https://example.org/set"}},
+        "entries": [entry("a", "A"), entry("b", "B")]
+    });
+    library.import(&set.to_string())?;
+    set["origin"] = json!("personal");
+    set["artists"] = json!(["DJ Two"]);
+    set["performed_at"] = json!("2026-02-01T23:30:00-08:00");
+    set["sources"]["list"]["url"] = json!("https://example.org/practice");
+    set["entries"] = json!([
+        entry("a", "A"),
+        entry("b", "B"),
+        entry("c", "A"),
+        entry("d", "C"),
+        entry("e", "A")
+    ]);
+    library.import(&set.to_string())?;
+    let graph = library.graph()?;
+    let b = graph.resolve("B")[0];
+    let incoming = graph.transitions(&b.id, Direction::To).context("B")?;
+    let stats = &incoming[0].stats;
+    assert_eq!(stats.distinct_sets, 2);
+    assert_eq!(stats.distinct_credits, 2);
+    assert_eq!(stats.personal.count, 1);
+    assert_eq!(stats.personal.followups, 2);
+    assert_eq!(stats.personal.rate, Some(0.5));
+    assert_eq!(stats.personal.latest_date.as_deref(), Some("2026-02-01"));
+    assert_eq!(stats.imported.rate, Some(1.0));
+    assert!(stats.imported.latest_date.is_none());
+    let outgoing = graph.transitions(&b.id, Direction::From).context("B")?;
+    assert!(outgoing[0].stats.imported.rate.is_none());
+    Ok(())
+}
+
+#[test]
 fn feedback_ranks_only_the_observed_direction() -> Result<()> {
     let mut library = Library::open(Path::new(":memory:"))?;
     let set = json!({

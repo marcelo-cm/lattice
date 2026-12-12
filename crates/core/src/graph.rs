@@ -2,9 +2,10 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use chrono::{DateTime, NaiveDate};
 use serde::Serialize;
 
-use crate::set::{Selection, SetDocument, portable_set_id};
+use crate::set::{Selection, SetDocument, SetOrigin, portable_set_id};
 use crate::taste::{EdgeWeight, Taste};
 pub use crate::track::Node;
 use crate::track::{normalize, track_id};
@@ -14,6 +15,14 @@ use crate::track::{normalize, track_id};
 pub struct Graph {
     tracks: BTreeMap<String, Node>,
     edges: BTreeMap<(String, String), Vec<Observation>>,
+    // Keep denominators from the full history even when filtering a personal view.
+    followups: BTreeMap<String, Followups>,
+}
+
+#[derive(Default)]
+struct Followups {
+    personal: usize,
+    imported: usize,
 }
 
 /// An entry key and optional listening marker in one set.
@@ -28,6 +37,12 @@ pub struct Position {
 /// One source reporting two adjacent selected entries in playback order.
 #[derive(Serialize)]
 pub struct Observation {
+    /// Attribution supplied by the set.
+    pub origin: SetOrigin,
+    /// Credited set performers, independent of the recording artists.
+    pub set_artists: Vec<String>,
+    /// Original performance date or timestamp, if reported.
+    pub performed_at: Option<String>,
     /// Portable set UUID.
     pub set_id: String,
     /// Title supplied by the set document.
@@ -40,9 +55,78 @@ pub struct Observation {
     pub to: Position,
 }
 
+/// Frequency of a directed pair within one origin's history.
+#[derive(Default, Serialize)]
+pub struct OriginStats {
+    /// Times this pair occurred.
+    pub count: usize,
+    /// Times the starting recording had any known successor in this origin.
+    pub followups: usize,
+    /// Fraction of those follow-ups taken by this pair, absent without history.
+    pub rate: Option<f64>,
+    /// Latest known performance calendar date in the source's local time.
+    pub latest_date: Option<String>,
+}
+
+/// Historical evidence for a directed pair before ranking or taste filters.
+#[derive(Default, Serialize)]
+pub struct TransitionStats {
+    /// Your own performances.
+    pub personal: OriginStats,
+    /// External sets.
+    pub imported: OriginStats,
+    /// Number of unique source set UUIDs.
+    pub distinct_sets: usize,
+    /// Number of distinct nonempty performer credits across the sets.
+    pub distinct_credits: usize,
+}
+
+impl TransitionStats {
+    fn derive(observations: &[Observation], totals: &Followups) -> Self {
+        let mut stats = Self::default();
+        let mut sets = BTreeSet::new();
+        let mut credits = BTreeSet::new();
+        for source in observations {
+            sets.insert(&source.set_id);
+            credits.extend(
+                source
+                    .set_artists
+                    .iter()
+                    .map(|name| normalize(name))
+                    .filter(|name| !name.is_empty()),
+            );
+            let group = match source.origin {
+                SetOrigin::Personal => &mut stats.personal,
+                SetOrigin::Imported => &mut stats.imported,
+            };
+            group.count += 1;
+            if let Some(raw) = source.performed_at.as_deref() {
+                let date = raw.trim().parse::<NaiveDate>().or_else(|_| {
+                    DateTime::parse_from_rfc3339(raw.trim()).map(|time| time.date_naive())
+                });
+                if let Ok(day) = date {
+                    group.latest_date = group.latest_date.take().max(Some(day.to_string()));
+                }
+            }
+        }
+        stats.distinct_sets = sets.len();
+        stats.distinct_credits = credits.len();
+        for (group, total) in [
+            (&mut stats.personal, totals.personal),
+            (&mut stats.imported, totals.imported),
+        ] {
+            group.followups = total;
+            group.rate = (total > 0).then(|| group.count as f64 / total as f64);
+        }
+        stats
+    }
+}
+
 /// A directed recording pair with all observations of that order. The CLI exposes these through transitions.
 #[derive(Serialize)]
 pub struct ObservedSequence<'a> {
+    /// Evidence split by set origin.
+    pub stats: TransitionStats,
     /// Earlier endpoint.
     pub from: &'a Node,
     /// Later endpoint.
@@ -64,6 +148,8 @@ pub enum Direction {
 /// A possible next recording backed by observations. Showing it adds no plays or endorsements.
 #[derive(Serialize)]
 pub struct Suggestion<'a> {
+    /// Evidence split by set origin.
+    pub stats: TransitionStats,
     /// Recording metadata.
     pub track: &'a Node,
     /// Whether the destination recording itself is liked.
@@ -242,8 +328,16 @@ impl Graph {
                 marker_ms: entry.marker_ms,
             };
             if let Some((from_id, from)) = previous {
+                let totals = self.followups.entry(from_id.clone()).or_default();
+                match set.origin {
+                    SetOrigin::Personal => totals.personal += 1,
+                    SetOrigin::Imported => totals.imported += 1,
+                }
                 let observations = self.edges.entry((from_id, id.clone())).or_default();
                 observations.push(Observation {
+                    origin: set.origin,
+                    set_artists: set.artists.clone(),
+                    performed_at: set.performed_at.clone(),
                     set_id: set_id.clone(),
                     set_title: set.title.clone(),
                     source_url: source.url.clone(),
@@ -287,6 +381,7 @@ impl Graph {
             }
             let weight = taste.weight(id, to, edge.count);
             choices.push(Suggestion {
+                stats: edge.stats,
                 track: edge.to,
                 liked: weight.track_bonus > 0,
                 weight,
@@ -310,6 +405,7 @@ impl Graph {
             };
             if endpoint == id {
                 results.push(ObservedSequence {
+                    stats: TransitionStats::derive(observations, &self.followups[from]),
                     from: &self.tracks[from],
                     to: &self.tracks[to],
                     count: observations.len(),
