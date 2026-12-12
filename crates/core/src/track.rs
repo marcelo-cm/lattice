@@ -44,11 +44,7 @@ pub(crate) fn normalize(text: &str) -> String {
         .to_lowercase()
 }
 
-pub(crate) fn track_id(
-    track: &Track,
-    set_id: &str,
-    entry_key: &str,
-) -> serde_json::Result<String> {
+pub(crate) fn track_id(track: &Track, set_id: &str, entry_key: &str) -> serde_json::Result<String> {
     let artists: Vec<_> = track.artists.iter().map(|a| normalize(a)).collect();
     let featured: Vec<_> = track
         .featured_artists

@@ -2,15 +2,32 @@
 
 [Documentation](../README.md) · [Problem](PROBLEM.md)
 
-| Term | Meaning |
-| --- | --- |
-| Track | A particular recording or edit. An extended mix and a radio edit can have different intros. |
-| Set | An ordered selection of music, planned or performed. |
-| Entry | One position in a set. An unknown recording still occupies a position. |
-| Play | An occurrence of a track being played. A planned entry alone cannot establish a play. |
-| Sequence | The order reported by a source. Two consecutive entries alone cannot establish how they were mixed. |
-| Transition | A directed move from one track into another. Different techniques can connect the same pair. |
-| Evidence | A source for a claim, such as a timestamped listing or a DJ's practice note. |
-| Graph | Tracks connected by directed relationships, with the evidence for each relationship. |
+Generated from core Rust docs and `tools/policy.toml`. Run `just glossary` to refresh.
 
-A suggestion is a possible next choice. Showing it to a DJ adds no plays or endorsements.
+| Term | Owner | Meaning |
+| --- | --- | --- |
+| Candidate | Product | One possible recording for a set entry. Its key is local to that entry. |
+| Direction | [graph](../../crates/core/src/graph.rs) | The endpoint used to look up incoming or outgoing sequences. |
+| Entry | [set](../../crates/core/src/set.rs) | One position in a set, including an unidentified recording. |
+| Evidence | [set](../../crates/core/src/set.rs) | A reference supporting an entry or a particular candidate. |
+| EvidenceKind | [set](../../crates/core/src/set.rs) | The kind of information used to support an entry. |
+| Graph | [graph](../../crates/core/src/graph.rs) | Tracks and the directed sequences supported by imported evidence. |
+| Link | [graph](../../crates/core/src/graph.rs) | A directed pair of track IDs and its observations. |
+| Node | [track](../../crates/core/src/track.rs) | One identified recording and its occurrence count in the graph. |
+| Observation | [graph](../../crates/core/src/graph.rs) | One source reporting two adjacent selected entries in playback order. |
+| ObservedSequence | [graph](../../crates/core/src/graph.rs) | A directed recording pair with all observations of that order. The CLI exposes these through transitions. |
+| Path | Product | A route following directed links in playback order. Different steps may come from different sets. |
+| Play | Product | An occurrence of a track being played. A planned entry alone cannot establish a play. |
+| Position | [graph](../../crates/core/src/graph.rs) | An entry key and optional listening marker in one set. |
+| Rating | [taste](../../crates/core/src/taste.rs) | A personal like or dislike for a recording. |
+| Selection | [set](../../crates/core/src/set.rs) | A chosen candidate key or an explicit unresolved entry. |
+| Sequence | Product | The order reported by a source. Order alone cannot establish how two recordings were mixed. |
+| Set | Product | An ordered selection of music, planned or performed. |
+| SetDocument | [set](../../crates/core/src/set.rs) | The versioned description of a set and its sources. |
+| Source | [set](../../crates/core/src/set.rs) | A referenced location that supplies information about a set. |
+| SourceKind | [set](../../crates/core/src/set.rs) | The category of a source document or recording. |
+| Subgraph | [graph](../../crates/core/src/graph.rs) | A query result containing a focus track, recordings and directed links. |
+| Suggestion | [graph](../../crates/core/src/graph.rs) | A possible next recording backed by observations. Showing it adds no plays or endorsements. |
+| Taste | [taste](../../crates/core/src/taste.rs) | Artist blocks and recording ratings used to personalize queries. |
+| Track | [track](../../crates/core/src/track.rs) | A particular recording or edit with its credited artists and identifiers. |
+| Transition | Product | A DJ’s move between recordings. The technique requires evidence beyond track order. |

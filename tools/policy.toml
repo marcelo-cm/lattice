@@ -1,0 +1,27 @@
+# Direct dependencies only. Cargo resolves aliases to their package names.
+[dependencies]
+lattice = ["lattice-core", "lattice-storage", "anyhow", "clap", "serde", "serde_json", "unicode-width"]
+lattice-storage = ["lattice-core", "anyhow", "rusqlite", "serde_json"]
+lattice-core = ["schemars", "serde", "serde_json", "serde_path_to_error", "uuid"]
+
+# A module can only reference the earlier layers listed here.
+[imports]
+track = []
+set = ["track"]
+taste = ["track"]
+graph = ["set", "track", "taste"]
+
+# Public domain types must have a designated owner and a Rust doc definition.
+[types]
+track = ["Track", "Node"]
+set = ["SetDocument", "Source", "SourceKind", "Entry", "Selection", "Evidence", "EvidenceKind"]
+taste = ["Taste", "Rating"]
+graph = ["Graph", "Position", "Observation", "ObservedSequence", "Direction", "Suggestion", "Subgraph", "Link"]
+
+[concepts]
+Candidate = "One possible recording for a set entry. Its key is local to that entry."
+Path = "A route following directed links in playback order. Different steps may come from different sets."
+Play = "An occurrence of a track being played. A planned entry alone cannot establish a play."
+Sequence = "The order reported by a source. Order alone cannot establish how two recordings were mixed."
+Set = "An ordered selection of music, planned or performed."
+Transition = "A DJ’s move between recordings. The technique requires evidence beyond track order."

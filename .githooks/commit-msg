@@ -13,11 +13,21 @@ SUBJECT="$subject" LC_ALL=C awk -F '\t' '
         printf "Unknown %s: %s\nAvailable %ss:\n%s", kind, name, kind, choices[kind]
         exit 1
     }
+    NR == 1 && $0 != "Kind\tName\tWhen to use it" {
+        print "Invalid commit glossary header"
+        invalid = 1
+    }
     NR > 1 {
+        if (NF != 3 || $1 !~ /^(type|scope)$/ || $2 !~ /^[a-z0-9-]+$/ ||
+            $3 !~ /[^[:space:]]/ || (($1, $2) in allowed)) {
+            printf "Invalid or duplicate entry in docs/commit-glossary.tsv line %d\n", NR
+            invalid = 1
+        }
         allowed[$1, $2] = 1
         choices[$1] = choices[$1] sprintf("  %-10s %s\n", $2, $3)
     }
     END {
+        if (invalid || !choices["type"] || !choices["scope"]) exit 1
         subject = ENVIRON["SUBJECT"]
         if (subject !~ /^[a-z0-9-]+(\([a-z0-9-]+\))?!?: [^[:space:]]/) {
             print "Use type: summary or type(scope): summary. Example: fix(cli): preserve track order"

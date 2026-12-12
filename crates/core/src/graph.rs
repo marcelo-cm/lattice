@@ -287,11 +287,7 @@ impl Graph {
     }
 
     /// Group observations by directed pair in descending frequency order.
-    pub fn transitions(
-        &self,
-        id: &str,
-        direction: Direction,
-    ) -> Option<Vec<ObservedSequence<'_>>> {
+    pub fn transitions(&self, id: &str, direction: Direction) -> Option<Vec<ObservedSequence<'_>>> {
         self.tracks.get(id)?;
         let mut results = Vec::new();
         for ((from, to), observations) in &self.edges {

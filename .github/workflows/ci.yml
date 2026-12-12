@@ -11,7 +11,7 @@ jobs:
   verify:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
       - name: Check every new commit subject
@@ -27,26 +27,13 @@ jobs:
               exit 1
             }
           done < "$RUNNER_TEMP/commits"
-      - name: Verify rejection of unknown commit terms
-        run: |
-          for subject in 'unknown(cli): example' 'fix(unknown): example'; do
-            echo "$subject" > "$RUNNER_TEMP/subject"
-            if .githooks/commit-msg "$RUNNER_TEMP/subject"; then
-              echo "::error::Hook accepted $subject"
-              exit 1
-            fi
-          done
       - name: Install pinned toolchain
         run: rustup show active-toolchain
-      - name: Check formatting
-        run: cargo fmt --all -- --check
-      - name: Lint
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - name: Build
-        run: cargo build --workspace --locked
-      - name: Run tests
-        run: cargo test --workspace --locked
-      - name: Check CLI help
-        run: |
-          target/debug/lattice --help > help.txt
-          grep -F 'Usage: lattice' help.txt
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just,cargo-machete,cargo-deny
+      - name: Verify repository
+        run: just check
