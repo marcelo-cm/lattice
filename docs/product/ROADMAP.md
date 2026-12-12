@@ -2,7 +2,7 @@
 
 [Vision](VISION.md) · [Feature index](../README.md)
 
-**MVP · DJ a full practice set with Serato and Lattice on the same Mac.** See what is playing, get useful suggestions from available music and retain a history of what was actually played. The DJ controls the decks. Lattice's session and recommendation loop must run offline and leave Serato playback and files untouched. Streaming playback requires its own connection.
+**MVP · DJ a full practice set with Serato and Lattice on the same Mac.** See what is playing, get useful suggestions from available music and retain a history of what was actually played. The DJ controls the decks. Lattice's session and recommendation loop must run offline and leave Serato playback and files untouched. Prioritize playable local files for Serato Stems. Streaming is optional.
 
 ## Available today
 
@@ -31,9 +31,9 @@
 | 4 | Session-aware suggestions | Apply taste and a sample availability list, suppress repeats and distinguish personal from external evidence. Show when no observed follow-up is playable. Label any future metadata fallback separately. |
 | 5 | Live terminal | Display the current track, recent plays, ranked choices and input status. Exercise stale input and manual correction in replay. |
 | 6 | Personal history import | Read a supported Serato session snapshot or verified export. Reimport without duplicate plays. Keep unplayed loads out and ambiguous edits open. |
-| 7 | Library sync | Match available music to recordings. Distinguish local files, online streams and unknown availability. Check unavailable tracks and disconnected drives. |
+| 7 | Library sync | Prefer accessible local versions in the Stems workflow. Treat streaming copies as separate sources and flag unknown availability. Check unavailable tracks and disconnected drives. |
 | 8 | Live observation | Feed the same session logic from a read-only Serato adapter. Run the [deck checks](../integrations/serato/README.md#performance-mac-checks). Reconcile provisional events with history exactly once. Retain manual confirmation if automatic detection fails. |
-| 9 | Performance Mac rehearsal | Install the binary and transfer a consistent library backup. Run an offline local-file set and a separate connected streaming set. Verify accuracy, resource use and uninterrupted Serato playback when Lattice closes or restarts. |
+| 9 | Performance Mac rehearsal | Install the binary and transfer a consistent library backup. Mix local tracks offline with Stems. Test online streaming separately if useful. Verify accuracy, resource use and uninterrupted Serato playback when Lattice closes or restarts. |
 
 The first useful demo is a replay-driven terminal. The MVP requires a full rehearsal on the DJ's Mac. Report manual and automatic operation separately.
 

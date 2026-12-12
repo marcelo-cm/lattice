@@ -25,11 +25,17 @@ No audio, playlists, account details or database samples belong in repository fi
 - **Implementation reference.** [SSLScrobbler](https://github.com/ben-xo/sslscrobbler#113-serato-dj-4x-and-the-pdo_sqlite-extension) documents SQLite for Serato 4 and binary session files for older versions. Reuse Lattice's Rust SQLite dependency for a narrow reader. An older parser's support does not validate Lite 5.2. [Now Playing](https://nowplayingapp.com/help/guide/track-sources/serato/) describes a separate remote integration and explicitly excludes Lite from detection.
 - **Online fallback deferred.** [Live Playlists](https://support.serato.com/hc/en-us/articles/223455827-Playlists) uploads session information to Serato. Avoid a publishing or account dependency for a local assistant. No documented, supported local live-deck API for this Lite build was established in this review.
 
+## Local files and Stems first
+
+Use a small crate of locally acquired, playable files for the first rehearsal. [DJ Lite references the original paths](https://support.serato.com/hc/en-us/articles/360000067236-Importing-Music), so put files in a stable folder before importing. Confirm availability again after moving a file or disconnecting a drive. An indexed row alone cannot establish that Serato can load it.
+
+[DJ Lite supports preparing Stems in advance or using them on demand](https://support.serato.com/hc/en-us/articles/5852995594511-Stems-with-Serato-DJ-Lite). Prepare a few tracks in the Stems crate and leave another for on-demand testing. Serato owns separation and playback. Lattice should prefer the verified local source when a recording also has a streaming copy. Keep file availability separate from recording identity. Leave Stems readiness unknown until verified.
+
 ## Streaming and availability
 
 [Lite 5.2.0](https://serato.com/dj/lite/downloads) introduced Spotify batch analysis. Metadata can be present before playback. A cached row cannot guarantee that a stream will load. Keep unavailable and unknown states distinct. Never infer a successful play from analysis or playlist membership.
 
-[Spotify in Serato](https://support.serato.com/hc/en-us/articles/13442331645711-Serato-DJ-Spotify-Frequently-Asked-Questions) needs Premium and network access. [SoundCloud Go+ in Lite](https://support.serato.com/hc/en-us/articles/360000680055-Serato-DJ-Lite-SoundCloud-Frequently-Asked-Questions) also needs a connection. Neither subscription supplies the live observer. Use existing Spotify access for the online rehearsal and local files for offline verification. Add a second service only for catalog coverage or a provider-specific test.
+[Spotify in Serato](https://support.serato.com/hc/en-us/articles/13442331645711-Serato-DJ-Spotify-Frequently-Asked-Questions) needs Premium and network access and does not support Serato Stems. [SoundCloud Go+ in Lite](https://support.serato.com/hc/en-us/articles/360000680055-Serato-DJ-Lite-SoundCloud-Frequently-Asked-Questions) also needs a connection. Neither subscription supplies the live observer. Keep Spotify optional for a separate online check. Add a second service only for catalog coverage or a provider-specific test.
 
 Keep Serato's streaming login separate from the optional Lattice catalog display. Review provider permissions before using provider metadata beyond display. Exclude Spotify content from model inputs and benchmarks. Do not copy audio or credentials.
 
@@ -42,12 +48,13 @@ Keep Serato's streaming login separate from the optional Lattice catalog display
 
 ## Performance Mac checks
 
-Record the app edition, version, controller and mixer mode. Compare a timestamped manual log against the first observed row, played flag changes, deck, end updates and final History panel. Repeat with local tracks and Spotify.
+Record the app edition, version, controller and mixer mode. Compare a timestamped manual log against the first observed row, played flag changes, deck, end updates and final History panel. Start with local tracks. Repeat with Spotify only for streaming coverage.
 
 | Exercise | Required outcome |
 | --- | --- |
 | Play A, cue B privately and unload B | No B play or learned move. |
 | Bring in C with both decks running, then try channel faders without crossfading | Compare each handoff with the audible change. Measure typical and worst delay. No double-counting. |
+| Isolate vocals on A over B, toggle drums and restore the full mix | Stems changes alone create no additional plays. Check audio continuity and suggestion latency during on-demand analysis. |
 | Replay A, interrupt the reader and reconnect | Retain legitimate repeats. Re-reading the same session adds zero duplicate plays. |
 | Disconnect streaming, remove a test drive or use an unsupported schema | Show uncertainty, retain manual control and keep Serato unaffected. |
 | Run a full set and close Lattice mid-track | Check CPU, memory, audio continuity, final playback order and missing or spurious plays. |
