@@ -63,6 +63,47 @@ fn repeated_sequences_keep_both_sources_without_crossing_gaps_or_sets() -> Resul
 }
 
 #[test]
+fn feedback_ranks_only_the_observed_direction() -> Result<()> {
+    let mut library = Library::open(Path::new(":memory:"))?;
+    let set = json!({
+        "schema_version": 1,
+        "title": "Practice",
+        "primary_source": "list",
+        "sources": {"list": {"type": "tracklist", "url": "https://example.org/set"}},
+        "entries": [entry("a", "A"), entry("b", "B"), entry("c", "A"),
+                    entry("d", "C"), entry("e", "A"), entry("f", "B")]
+    });
+    library.import(&set.to_string())?;
+    let graph = library.graph()?;
+    let a = &graph.resolve("A")[0].id;
+    let b = &graph.resolve("B")[0].id;
+    let c = &graph.resolve("C")[0].id;
+    library.rate(b, Some(Rating::Like))?;
+    library.note_move(a, c, "Loop intro")?;
+    let choices = graph.suggestions(a, &library.taste()?).context("A")?;
+    assert_eq!(choices[0].weight.total, 7);
+    assert_eq!(choices[1].weight.total, 1);
+    library.rate_move(a, c, Rating::Like)?;
+    let choices = graph.suggestions(a, &library.taste()?).context("A")?;
+    assert_eq!(choices[0].track.id, *c);
+    assert_eq!(choices[0].weight.total, 11);
+    assert_eq!(choices[0].note.as_deref(), Some("Loop intro"));
+    library.rate_move(a, c, Rating::Dislike)?;
+    let taste = library.taste()?;
+    assert_eq!(graph.suggestions(a, &taste).context("A")?.len(), 1);
+    assert_eq!(graph.suggestions(c, &taste).context("C")?[0].track.id, *a);
+    let mut personal = library.graph()?;
+    personal.apply_taste(&taste);
+    assert!(personal.shortest_path(a, c).is_none());
+    assert!(personal.shortest_path(c, a).is_some());
+    library.clear_move(a, c)?;
+    let choices = graph.suggestions(a, &library.taste()?).context("A")?;
+    assert_eq!(choices[1].weight.total, 1);
+    assert!(choices[1].note.is_none());
+    Ok(())
+}
+
+#[test]
 fn shortest_path_follows_directed_links_across_sets() -> Result<()> {
     let mut library = Library::open(Path::new(":memory:"))?;
     for (id, titles) in [("1", "ABCD"), ("2", "ACE")] {

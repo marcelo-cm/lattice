@@ -40,7 +40,9 @@ lattice next "Vroom Vroom" --format json
 lattice next "Vroom Vroom" --all
 ```
 
-Only recordings observed immediately after the starting track qualify. The current recording is never suggested as its own follow-up. Liked tracks come first, then higher observation counts within each group. UUID order breaks ties. Equal counts alone give no musical preference.
+Only recordings observed immediately after the starting track qualify. The current recording is never suggested as its own follow-up. Score each eligible move with one point per observation up to five, plus five for a liked destination and ten for a [liked transition](../transitions/README.md). This puts a favorite move ahead of a favorite track even when the track appears often. Break ties by descending raw count, then ascending recording UUID. Points express ranking priority, not musical compatibility.
+
+JSON exposes `weight` with `evidence`, `track_bonus`, `transition_bonus` and `total`. The `liked` flag refers to the destination. A personal `note` adds no points. A disliked direction disappears from personal graph, path and next results. Paths still minimize hop count. Use `--all` to ignore personal feedback and hide notes.
 
 Each result lists its source sets and the next track's listening marker in minutes and seconds when available. JSON includes all source observations and returns an empty suggestions array if nothing qualifies. In full history mode the CLI ignores ratings, so no suggestions are marked liked.
 

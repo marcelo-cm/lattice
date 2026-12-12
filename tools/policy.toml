@@ -15,7 +15,7 @@ graph = ["set", "track", "taste"]
 [types]
 track = ["Track", "Node"]
 set = ["SetDocument", "Source", "SourceKind", "Entry", "Selection", "Evidence", "EvidenceKind"]
-taste = ["Taste", "Rating"]
+taste = ["Taste", "Rating", "TransitionPreference", "EdgeWeight"]
 graph = ["Graph", "Position", "Observation", "ObservedSequence", "Direction", "Suggestion", "Subgraph", "Link"]
 
 [concepts]

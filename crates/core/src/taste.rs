@@ -5,23 +5,47 @@ use serde::Serialize;
 
 use crate::track::{Node, normalize};
 
-/// A personal like or dislike for a recording.
+/// A personal like or dislike for a recording or a directed move.
 #[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Rating {
-    /// Favor this recording in suggestions.
+    /// Favor this choice in suggestions.
     Like,
-    /// Exclude this recording from personal results.
+    /// Exclude this choice from personal results.
     Dislike,
 }
 
-/// Artist blocks and recording ratings used to personalize queries.
+/// A DJ's judgment and optional note for one direction between two recordings.
+#[derive(Default, Serialize)]
+pub struct TransitionPreference {
+    /// A note alone does not imply a rating.
+    pub rating: Option<Rating>,
+    /// Practice reminder for this move.
+    pub note: Option<String>,
+}
+
+/// Ranking points for an observed pair. These are not probabilities.
+#[derive(Serialize)]
+pub struct EdgeWeight {
+    /// Observations contribute up to five points.
+    pub evidence: usize,
+    /// Bonus for liking the destination recording.
+    pub track_bonus: usize,
+    /// Bonus for liking this particular direction.
+    pub transition_bonus: usize,
+    /// Sum of all contributions.
+    pub total: usize,
+}
+
+/// Artist blocks, recording ratings and directed preferences used to personalize queries.
 #[derive(Default, Serialize)]
 pub struct Taste {
     /// Normalized artist credits excluded from personal results.
     pub blocked_artists: BTreeSet<String>,
     /// Preferences keyed by recording UUID.
     pub ratings: BTreeMap<String, Rating>,
+    /// Source recording UUID, then destination recording UUID.
+    pub transitions: BTreeMap<String, BTreeMap<String, TransitionPreference>>,
 }
 
 /// Normalize case and repeated whitespace in an artist credit.
@@ -30,6 +54,31 @@ pub fn artist_key(name: &str) -> String {
 }
 
 impl Taste {
+    /// Return feedback on exactly this direction.
+    pub fn preference(&self, from: &str, to: &str) -> Option<&TransitionPreference> {
+        self.transitions.get(from)?.get(to)
+    }
+
+    /// A disliked move excludes only this edge.
+    pub fn allows_move(&self, from: &str, to: &str) -> bool {
+        let rating = self.preference(from, to).and_then(|p| p.rating);
+        !matches!(rating, Some(Rating::Dislike))
+    }
+
+    /// Score an eligible edge. Explicit feedback outranks repeated observations.
+    pub fn weight(&self, from: &str, to: &str, count: usize) -> EdgeWeight {
+        let evidence = count.min(5);
+        let rating = self.preference(from, to).and_then(|p| p.rating);
+        let track_bonus = usize::from(matches!(self.ratings.get(to), Some(Rating::Like))) * 5;
+        let transition_bonus = usize::from(matches!(rating, Some(Rating::Like))) * 10;
+        EdgeWeight {
+            evidence,
+            track_bonus,
+            transition_bonus,
+            total: evidence + track_bonus + transition_bonus,
+        }
+    }
+
     /// Return the original primary and featured credits that trigger blocks.
     pub fn blocked_credits<'a>(&self, node: &'a Node) -> Vec<&'a str> {
         node.track

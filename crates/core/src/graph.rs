@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use serde::Serialize;
 
 use crate::set::{Selection, SetDocument, portable_set_id};
-use crate::taste::{Rating, Taste};
+use crate::taste::{EdgeWeight, Taste};
 pub use crate::track::Node;
 use crate::track::{normalize, track_id};
 
@@ -66,8 +66,12 @@ pub enum Direction {
 pub struct Suggestion<'a> {
     /// Recording metadata.
     pub track: &'a Node,
-    /// Whether a like contributed to the current ranking.
+    /// Whether the destination recording itself is liked.
     pub liked: bool,
+    /// Ranking points and their individual contributions.
+    pub weight: EdgeWeight,
+    /// Personal reminder for this direction, when supplied.
+    pub note: Option<String>,
     /// Number of observations.
     pub count: usize,
     /// Source records supporting this pair.
@@ -101,8 +105,9 @@ impl Graph {
     pub fn apply_taste(&mut self, taste: &Taste) {
         self.tracks.retain(|_, node| taste.allows(node));
         let tracks = &self.tracks;
-        self.edges
-            .retain(|(a, b), _| tracks.contains_key(a) && tracks.contains_key(b));
+        self.edges.retain(|(a, b), _| {
+            tracks.contains_key(a) && tracks.contains_key(b) && taste.allows_move(a, b)
+        });
     }
 
     /// Fewest observed transitions in playback order. UUID order breaks ties.
@@ -269,20 +274,28 @@ impl Graph {
             .collect()
     }
 
-    /// Prefer liked recordings, preserving count and UUID order within each group.
+    /// Rank eligible observed moves by weight, then observation count and UUID.
     pub fn suggestions(&self, id: &str, taste: &Taste) -> Option<Vec<Suggestion<'_>>> {
         let mut choices = Vec::new();
-        for edge in self.transitions(id, Direction::From)? {
-            if edge.to.id != id && taste.allows(edge.to) {
-                choices.push(Suggestion {
-                    track: edge.to,
-                    liked: matches!(taste.ratings.get(&edge.to.id), Some(Rating::Like)),
-                    count: edge.count,
-                    observations: edge.observations,
-                });
-            }
+        if !taste.allows(self.tracks.get(id)?) {
+            return Some(choices);
         }
-        choices.sort_by_key(|choice| !choice.liked);
+        for edge in self.transitions(id, Direction::From)? {
+            let to = &edge.to.id;
+            if to == id || !taste.allows(edge.to) || !taste.allows_move(id, to) {
+                continue;
+            }
+            let weight = taste.weight(id, to, edge.count);
+            choices.push(Suggestion {
+                track: edge.to,
+                liked: weight.track_bonus > 0,
+                weight,
+                note: taste.preference(id, to).and_then(|p| p.note.clone()),
+                count: edge.count,
+                observations: edge.observations,
+            });
+        }
+        choices.sort_by_key(|choice| std::cmp::Reverse(choice.weight.total));
         Some(choices)
     }
 

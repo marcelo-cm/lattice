@@ -8,6 +8,7 @@ Generated from core Rust docs and `tools/policy.toml`. Run `just glossary` to re
 | --- | --- | --- |
 | Candidate | Product | One possible recording for a set entry. Its key is local to that entry. |
 | Direction | [graph](../../crates/core/src/graph.rs) | The endpoint used to look up incoming or outgoing sequences. |
+| EdgeWeight | [taste](../../crates/core/src/taste.rs) | Ranking points for an observed pair. These are not probabilities. |
 | Entry | [set](../../crates/core/src/set.rs) | One position in a set, including an unidentified recording. |
 | Evidence | [set](../../crates/core/src/set.rs) | A reference supporting an entry or a particular candidate. |
 | EvidenceKind | [set](../../crates/core/src/set.rs) | The kind of information used to support an entry. |
@@ -19,7 +20,7 @@ Generated from core Rust docs and `tools/policy.toml`. Run `just glossary` to re
 | Path | Product | A route following directed links in playback order. Different steps may come from different sets. |
 | Play | Product | An occurrence of a track being played. A planned entry alone cannot establish a play. |
 | Position | [graph](../../crates/core/src/graph.rs) | An entry key and optional listening marker in one set. |
-| Rating | [taste](../../crates/core/src/taste.rs) | A personal like or dislike for a recording. |
+| Rating | [taste](../../crates/core/src/taste.rs) | A personal like or dislike for a recording or a directed move. |
 | Selection | [set](../../crates/core/src/set.rs) | A chosen candidate key or an explicit unresolved entry. |
 | Sequence | Product | The order reported by a source. Order alone cannot establish how two recordings were mixed. |
 | Set | Product | An ordered selection of music, planned or performed. |
@@ -28,6 +29,7 @@ Generated from core Rust docs and `tools/policy.toml`. Run `just glossary` to re
 | SourceKind | [set](../../crates/core/src/set.rs) | The category of a source document or recording. |
 | Subgraph | [graph](../../crates/core/src/graph.rs) | A query result containing a focus track, recordings and directed links. |
 | Suggestion | [graph](../../crates/core/src/graph.rs) | A possible next recording backed by observations. Showing it adds no plays or endorsements. |
-| Taste | [taste](../../crates/core/src/taste.rs) | Artist blocks and recording ratings used to personalize queries. |
+| Taste | [taste](../../crates/core/src/taste.rs) | Artist blocks, recording ratings and directed preferences used to personalize queries. |
 | Track | [track](../../crates/core/src/track.rs) | A particular recording or edit with its credited artists and identifiers. |
 | Transition | Product | A DJ’s move between recordings. The technique requires evidence beyond track order. |
+| TransitionPreference | [taste](../../crates/core/src/taste.rs) | A DJ's judgment and optional note for one direction between two recordings. |

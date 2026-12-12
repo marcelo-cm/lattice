@@ -8,7 +8,7 @@ use crate::graph::resolve;
 
 #[derive(Subcommand)]
 pub enum Command {
-    /// Show all artist blocks and ratings by recording ID.
+    /// Show artist blocks, recording ratings and transition preferences.
     List,
     /// Block an exact artist credit, including future imports.
     BlockArtist { artist: String },

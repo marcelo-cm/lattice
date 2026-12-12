@@ -47,9 +47,21 @@ impl Query {
             lines.push("  No eligible next tracks observed.".into());
         }
         for choice in choices {
-            let liked = if choice.liked { "  ♥ liked" } else { "" };
+            let weight = choice.weight;
             let title = label(choice.track);
-            lines.push(format!("\n  → {title}{liked}  ×{}", choice.count));
+            let unit = if weight.total == 1 { "pt" } else { "pts" };
+            lines.push(format!("\n  → {title}  · {} {unit}", weight.total));
+            let mut reason = format!("    +{} evidence (×{})", weight.evidence, choice.count);
+            if weight.track_bonus > 0 {
+                reason.push_str(&format!("  +{} liked track", weight.track_bonus));
+            }
+            if weight.transition_bonus > 0 {
+                reason.push_str(&format!("  +{} liked transition", weight.transition_bonus));
+            }
+            lines.push(reason);
+            if let Some(note) = choice.note {
+                lines.push(format!("    ♫ {}", note.replace(char::is_control, " ")));
+            }
             for source in choice.observations {
                 let name = source.set_title.replace(char::is_control, " ");
                 let marker = source.to.marker_ms.map_or_else(String::new, |ms| {

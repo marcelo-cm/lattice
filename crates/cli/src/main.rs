@@ -31,7 +31,7 @@ enum Cli {
     /// Find selected recordings in saved sets.
     #[command(subcommand)]
     Tracks(Tracks),
-    /// Explore consecutive selections in saved sets.
+    /// Explore observed moves and manage directional preferences.
     #[command(subcommand)]
     Transitions(Transitions),
 }
@@ -51,6 +51,63 @@ enum Transitions {
     From { track_id: String },
     /// What preceded this track?
     To { track_id: String },
+    /// Prioritize an observed move.
+    Like { from: String, to: String },
+    /// Hide this direction from personal results.
+    Dislike { from: String, to: String },
+    /// Save a reminder without changing the rating.
+    Note {
+        from: String,
+        to: String,
+        text: String,
+    },
+    /// Remove both rating and note for this direction.
+    Clear { from: String, to: String },
+    /// Explain this move's personal score.
+    Check { from: String, to: String },
+}
+
+impl Transitions {
+    fn preference(&self, library: &Library) -> Result<String> {
+        use lattice_core::taste::Rating;
+
+        let (start, end) = match self {
+            Self::Like { from, to }
+            | Self::Dislike { from, to }
+            | Self::Note { from, to, .. }
+            | Self::Clear { from, to }
+            | Self::Check { from, to } => (from, to),
+            Self::From { .. } | Self::To { .. } => anyhow::bail!("expected a pair"),
+        };
+        let graph = library.graph()?;
+        let from = graph::resolve(&graph, start, "transitions")?;
+        let to = graph::resolve(&graph, end, "transitions")?;
+        let edge = graph
+            .transitions(&from.id, Direction::From)
+            .context("missing starting track")?
+            .into_iter()
+            .find(|edge| edge.to.id == to.id)
+            .context("no observation in this direction")?;
+        let pair = (&from.id, &to.id);
+        match self {
+            Self::Like { .. } => library.rate_move(pair.0, pair.1, Rating::Like)?,
+            Self::Dislike { .. } => library.rate_move(pair.0, pair.1, Rating::Dislike)?,
+            Self::Note { text, .. } => library.note_move(pair.0, pair.1, text)?,
+            Self::Clear { .. } => library.clear_move(pair.0, pair.1)?,
+            Self::Check { .. } | Self::From { .. } | Self::To { .. } => {}
+        }
+        let taste = library.taste()?;
+        let eligible = from.id != to.id
+            && taste.allows(from)
+            && taste.allows(to)
+            && taste.allows_move(pair.0, pair.1);
+        Ok(serde_json::to_string_pretty(&json!({
+            "from": from, "to": to, "count": edge.count,
+            "preference": taste.preference(pair.0, pair.1),
+            "eligible": eligible,
+            "weight": eligible.then(|| taste.weight(pair.0, pair.1, edge.count)),
+        }))?)
+    }
 }
 
 #[derive(Subcommand)]
@@ -105,6 +162,7 @@ fn run(command: Cli) -> Result<String> {
             let (id, direction) = match command {
                 Transitions::From { track_id } => (track_id, Direction::From),
                 Transitions::To { track_id } => (track_id, Direction::To),
+                other => return other.preference(&library()?),
             };
             let graph = library()?.graph()?;
             let edges = graph
