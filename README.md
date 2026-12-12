@@ -17,6 +17,7 @@ cargo run --locked --bin lattice -- sets schema
 cargo run --locked --bin lattice -- sets validate set.json
 cargo run --locked --bin lattice -- sets import set.json
 cargo run --locked --bin lattice -- sets list
+cargo run --locked --bin lattice -- doctor
 cargo run --locked --bin lattice -- sets inspect 1
 cargo run --locked --bin lattice -- tracks search
 cargo run --locked --bin lattice -- graph "Track A" --depth 2

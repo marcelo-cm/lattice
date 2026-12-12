@@ -1,4 +1,5 @@
 mod config;
+mod doctor;
 mod graph;
 mod next;
 mod taste;
@@ -16,6 +17,8 @@ use serde_json::json;
 #[derive(Parser)]
 #[command(name = "lattice", version)]
 enum Cli {
+    /// Audit the full library without modifying it.
+    Doctor(doctor::Query),
     /// Show a track and nearby connections in both directions.
     Graph(graph::Query),
     /// Find a shortest path following observed transitions in playback order.
@@ -136,20 +139,27 @@ fn app_dir() -> Result<PathBuf> {
     Ok(home.join("Library/Application Support/Lattice"))
 }
 
-fn library() -> Result<Library> {
-    let path = if let Some(path) = env::var_os("LATTICE_DB") {
+fn library_path() -> Result<PathBuf> {
+    if let Some(path) = env::var_os("LATTICE_DB") {
         ensure!(!path.is_empty(), "LATTICE_DB requires a file path");
-        PathBuf::from(path)
+        Ok(PathBuf::from(path))
     } else {
+        Ok(app_dir()?.join("library.sqlite3"))
+    }
+}
+
+fn library() -> Result<Library> {
+    let path = library_path()?;
+    if env::var_os("LATTICE_DB").is_none() {
         let dir = app_dir()?;
         fs::create_dir_all(&dir).with_context(|| format!("cannot create {}", dir.display()))?;
-        dir.join("library.sqlite3")
-    };
+    }
     Library::open(&path).with_context(|| format!("cannot open {}", path.display()))
 }
 
-fn run(command: Cli) -> Result<String> {
-    match command {
+fn run(command: Cli) -> Result<(String, ExitCode)> {
+    let output = match command {
+        Cli::Doctor(query) => return query.run(&library_path()?),
         Cli::Graph(query) => query.render(&library()?),
         Cli::Path(query) => query.render(&library()?),
         Cli::Next(query) => query.render(&library()?),
@@ -163,7 +173,7 @@ fn run(command: Cli) -> Result<String> {
             let (id, direction) = match command {
                 Transitions::From { track_id } => (track_id, Direction::From),
                 Transitions::To { track_id } => (track_id, Direction::To),
-                other => return other.preference(&library()?),
+                other => return Ok((other.preference(&library()?)?, ExitCode::SUCCESS)),
             };
             let graph = library()?.graph()?;
             let edges = graph
@@ -171,7 +181,8 @@ fn run(command: Cli) -> Result<String> {
                 .with_context(|| format!("unknown track {id}. Run lattice tracks search"))?;
             Ok(serde_json::to_string_pretty(&edges)?)
         }
-    }
+    }?;
+    Ok((output, ExitCode::SUCCESS))
 }
 
 fn run_sets(command: Sets) -> Result<String> {
@@ -226,9 +237,9 @@ fn run_sets(command: Sets) -> Result<String> {
 
 fn main() -> ExitCode {
     match run(Cli::parse()) {
-        Ok(output) => {
+        Ok((output, status)) => {
             println!("{output}");
-            ExitCode::SUCCESS
+            status
         }
         Err(error) => {
             eprintln!("{error:#}");

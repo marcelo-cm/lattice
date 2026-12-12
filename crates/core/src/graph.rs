@@ -81,6 +81,17 @@ pub struct TransitionStats {
     pub distinct_credits: usize,
 }
 
+pub(crate) fn performance_date(raw: &str) -> Option<Date> {
+    let raw = raw.trim();
+    raw.parse::<Date>()
+        .or_else(|_| {
+            // Civil dates reject the UTC designator on timestamps.
+            raw.parse::<Timestamp>()
+                .map(|time| time.to_zoned(TimeZone::UTC).date())
+        })
+        .ok()
+}
+
 impl TransitionStats {
     fn derive(observations: &[Observation], totals: &Followups) -> Self {
         let mut stats = Self::default();
@@ -100,13 +111,7 @@ impl TransitionStats {
                 SetOrigin::Imported => &mut stats.imported,
             };
             group.count += 1;
-            if let Some(raw) = source.performed_at.as_deref().map(str::trim)
-                && let Ok(day) = raw.parse::<Date>().or_else(|_| {
-                    // Civil dates reject the UTC designator on timestamps.
-                    raw.parse::<Timestamp>()
-                        .map(|time| time.to_zoned(TimeZone::UTC).date())
-                })
-            {
+            if let Some(day) = source.performed_at.as_deref().and_then(performance_date) {
                 group.latest_date = group.latest_date.take().max(Some(day.to_string()));
             }
         }
@@ -411,8 +416,14 @@ impl Graph {
     pub fn transitions(&self, id: &str, direction: Direction) -> Option<Vec<ObservedSequence<'_>>> {
         self.tracks.get(id)?;
         let mut results = Vec::new();
-        for ((from, to), observations) in &self.edges {
+        // Outgoing pairs are contiguous. A full audit visits every source recording.
+        let lower = match direction {
+            Direction::From => std::ops::Bound::Included((id.to_owned(), String::new())),
+            Direction::To => std::ops::Bound::Unbounded,
+        };
+        for ((from, to), observations) in self.edges.range((lower, std::ops::Bound::Unbounded)) {
             let endpoint = match direction {
+                Direction::From if from != id => break,
                 Direction::From => from,
                 Direction::To => to,
             };

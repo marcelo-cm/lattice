@@ -6,12 +6,15 @@ Generated from core Rust docs and `tools/policy.toml`. Run `just glossary` to re
 
 | Term | Owner | Meaning |
 | --- | --- | --- |
+| Audit | [doctor](../../crates/core/src/doctor.rs) | A library inspection with coverage and actionable diagnostics. |
 | Candidate | Product | One possible recording for a set entry. Its key is local to that entry. |
+| Coverage | [doctor](../../crates/core/src/doctor.rs) | Counts across the unfiltered library, including gaps in source metadata. |
 | Direction | [graph](../../crates/core/src/graph.rs) | The endpoint used to look up incoming or outgoing sequences. |
 | EdgeWeight | [taste](../../crates/core/src/taste.rs) | Ranking points for an observed pair. These are not probabilities. |
 | Entry | [set](../../crates/core/src/set.rs) | One position in a set, including an unidentified recording. |
 | Evidence | [set](../../crates/core/src/set.rs) | A reference supporting an entry or a particular candidate. |
 | EvidenceKind | [set](../../crates/core/src/set.rs) | The kind of information used to support an entry. |
+| Finding | [doctor](../../crates/core/src/doctor.rs) | A diagnostic with evidence references and a suggested next action. |
 | Graph | [graph](../../crates/core/src/graph.rs) | Tracks and the directed sequences supported by imported evidence. |
 | Link | [graph](../../crates/core/src/graph.rs) | A directed pair of track IDs and its observations. |
 | Node | [track](../../crates/core/src/track.rs) | One identified recording and its occurrence count in the graph. |
@@ -22,6 +25,7 @@ Generated from core Rust docs and `tools/policy.toml`. Run `just glossary` to re
 | Play | Product | An occurrence of a track being played. A planned entry alone cannot establish a play. |
 | Position | [graph](../../crates/core/src/graph.rs) | An entry key and optional listening marker in one set. |
 | Rating | [taste](../../crates/core/src/taste.rs) | A personal like or dislike for a recording or a directed move. |
+| Rule | [doctor](../../crates/core/src/doctor.rs) | A closed library check with a stable code, severity and suggested action. |
 | Selection | [set](../../crates/core/src/set.rs) | A chosen candidate key or an explicit unresolved entry. |
 | Sequence | Product | The order reported by a source. Order alone cannot establish how two recordings were mixed. |
 | Set | Product | An ordered selection of music, planned or performed. |

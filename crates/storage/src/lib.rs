@@ -1,6 +1,7 @@
 //! Local persistence for Lattice.
 #![deny(missing_docs)]
 
+mod doctor;
 mod recordings;
 mod taste;
 
@@ -40,7 +41,10 @@ pub enum Import {
 impl Library {
     /// Open a library and apply pending schema migrations.
     pub fn open(path: &Path) -> Result<Self> {
-        let mut db = Connection::open(path)?;
+        Self::initialize(Connection::open(path)?)
+    }
+
+    fn initialize(mut db: Connection) -> Result<Self> {
         db.pragma_update(None, "foreign_keys", true)?;
         let version: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         match version {

@@ -1,0 +1,54 @@
+use anyhow::Result;
+use lattice_core::track::new_recording_id;
+use lattice_storage::Library;
+use rusqlite::Connection;
+use serde_json::json;
+
+#[test]
+fn doctor_distinguishes_review_from_corruption_without_writing() -> Result<()> {
+    let path = std::env::temp_dir().join(format!("{}.sqlite3", new_recording_id()));
+    let mut library = Library::open(&path)?;
+    let mut set = json!({
+        "schema_version":1,"title":"Practice","primary_source":"list","artists":["DJ One"],
+        "sources":{"list":{"type":"tracklist","url":"https://example.org/first"}},
+        "entries":[
+            {"key":"a","selected":"one","candidates":{"one":{"title":"Pulse","artists":["A"]}},
+             "evidence":[{"source":"list","type":"tracklist"}]},
+            {"key":"b","selected":"one","candidates":{"one":{"title":"Pulse","artists":["A"],"featured_artists":["B"]}},
+             "evidence":[{"source":"list","type":"tracklist"}]}
+        ]
+    });
+    library.import(&set.to_string())?;
+    set["sources"]["list"]["url"] = json!("https://example.org/second");
+    set["artists"] = json!(["@djone"]);
+    set["entries"][0]["candidates"]["one"]["artists"] = json!(["A", "B"]);
+    library.import(&set.to_string())?;
+    drop(library);
+    let before = std::fs::read(&path)?;
+    let audit = Library::doctor(&path);
+    assert!(audit.complete);
+    assert_eq!(audit.errors(), 0);
+    assert_eq!(audit.coverage.observations, 2);
+    assert_eq!(
+        audit.findings.iter().map(|f| f.code).collect::<Vec<_>>(),
+        ["ART001", "REC002"]
+    );
+    assert_eq!(audit.findings[1].ids.len(), 2);
+    assert_eq!(before, std::fs::read(&path)?);
+    let db = Connection::open(&path)?;
+    db.execute(
+        "DELETE FROM entry_bindings WHERE entry_key='b' AND set_id=1",
+        [],
+    )?;
+    drop(db);
+    let broken = Library::doctor(&path);
+    assert!(!broken.complete);
+    assert!(
+        broken
+            .findings
+            .iter()
+            .any(|f| f.code == "REC001" && f.severity == "error")
+    );
+    std::fs::remove_file(path)?;
+    Ok(())
+}

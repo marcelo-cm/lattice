@@ -9,6 +9,7 @@ Arrows show allowed dependency directions. [Repository policy](../../tools/polic
 ```text
 Workspace                          Inside lattice-core
 
+                                   doctor ──▶ graph, set, track
 lattice ──▶ lattice-storage        graph ──▶ taste ──▶ track
    │              │                  │                 ▲
    └──────────────┴─▶ lattice-core   ├────▶ set ───────┤

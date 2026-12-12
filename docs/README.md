@@ -19,6 +19,7 @@ Follow one set through the proposed system.
 2. [Track identity](features/track-identity/README.md) determines which recording an entry refers to.
 3. [Transitions](features/transitions/README.md) describe a move between recordings.
 4. [Graph](features/graph/README.md) connects the evidence across sets so a DJ can explore possible routes.
+5. [Doctor](features/doctor/README.md) checks library integrity and flags possible identity conflicts for review.
 
 ## Engineering
 

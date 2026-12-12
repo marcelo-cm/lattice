@@ -6,6 +6,7 @@ lattice-core = ["jiff", "schemars", "serde", "serde_json", "serde_path_to_error"
 
 # A module can only reference the earlier layers listed here.
 [imports]
+doctor = ["graph", "track", "set"]
 track = []
 set = ["track"]
 taste = ["track"]
@@ -13,6 +14,7 @@ graph = ["set", "track", "taste"]
 
 # Public domain types must have a designated owner and a Rust doc definition.
 [types]
+doctor = ["Audit", "Finding", "Rule", "Coverage"]
 track = ["Track", "Node"]
 set = ["SetDocument", "SetOrigin", "Source", "SourceKind", "Entry", "Selection", "Evidence", "EvidenceKind"]
 taste = ["Taste", "Rating", "TransitionPreference", "EdgeWeight"]

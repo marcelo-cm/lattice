@@ -13,6 +13,7 @@
 | `path` | Find a shortest route in playback order. |
 | `taste` | Save artist blocks and recording ratings. |
 | `next` | Suggest observed follow-ups with sources. |
+| `doctor` | Audit library integrity, metadata coverage and possible duplicates offline. |
 
 ## Milestones
 
