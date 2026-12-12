@@ -5,6 +5,42 @@ use rusqlite::Connection;
 use serde_json::json;
 
 #[test]
+fn matching_ranks_punctuation_before_typos_and_separates_edits() -> Result<()> {
+    let path = std::env::temp_dir().join(format!("{}.sqlite3", new_recording_id()));
+    let mut library = Library::open(&path)?;
+    let entries = [
+        ("Night Drive", None),
+        ("Night Drive!", None),
+        ("Night Drve", None),
+        ("Night Drive", Some("Club edit")),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, (title, version))| {
+        json!({
+            "key":format!("entry{i}"),"selected":"one",
+            "candidates":{"one":{"title":title,"artists":["A"],"version":version}},
+            "evidence":[{"source":"list","type":"tracklist"}]
+        })
+    })
+    .collect::<Vec<_>>();
+    let set = json!({
+        "schema_version":1,"title":"Practice","primary_source":"list","artists":["DJ One"],
+        "sources":{"list":{"type":"tracklist","url":"https://example.org/drive"}},
+        "entries":entries
+    });
+    library.import(&set.to_string())?;
+    let pairs = library.identity_candidates()?;
+    let rows = &pairs["candidates"];
+    assert_eq!(rows.as_array().map(Vec::len), Some(3));
+    assert_eq!(rows[0]["priority"], 2);
+    assert_eq!(rows[1]["cautions"], json!(["similar_title"]));
+    drop(library);
+    std::fs::remove_file(path)?;
+    Ok(())
+}
+
+#[test]
 fn doctor_distinguishes_review_from_corruption_without_writing() -> Result<()> {
     let path = std::env::temp_dir().join(format!("{}.sqlite3", new_recording_id()));
     let mut library = Library::open(&path)?;
@@ -38,10 +74,15 @@ fn doctor_distinguishes_review_from_corruption_without_writing() -> Result<()> {
     let mut library = Library::open(&path)?;
     let alias = library.alias("@djone", "DJ One", "Verified credit")?;
     let ids = &audit.findings[1].ids;
+    let pairs = library.identity_candidates()?;
+    assert_eq!(pairs["candidates"].as_array().map(Vec::len), Some(3));
     let rejected = library.reject(&ids[0], &ids[1], "Different edits")?;
+    let filtered = library.identity_candidates()?;
+    assert_eq!(filtered["candidates"].as_array().map(Vec::len), Some(2));
     assert!(Library::doctor(&path).findings.is_empty());
     assert!(library.merge(&ids[1], &ids[0], "Reversed").is_err());
     library.undo_identity(rejected, "Recheck edit")?;
+    assert_eq!(library.identity_candidates()?, pairs);
     library.undo_identity(alias, "Recheck spelling")?;
     assert_eq!(Library::doctor(&path).findings.len(), 2);
     assert_eq!(library.identity_history()?.len(), 2);

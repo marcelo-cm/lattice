@@ -106,6 +106,15 @@ fn check_pair(db: &Connection, a: &str, b: &str) -> Result<()> {
 }
 
 impl Library {
+    /// Rank active recordings for review with decisions from the same snapshot.
+    pub fn identity_candidates(&self) -> Result<Value> {
+        let db = self.0.unchecked_transaction()?;
+        let graph = Self::load_graph(&db)?;
+        let nodes = graph.search("");
+        let pairs = lattice_core::track::recording_pairs(&nodes, &rejections(&db)?);
+        Ok(json!({"recordings": nodes.len(), "candidates": pairs}))
+    }
+
     /// Confirm a spelling for set performers, keeping the raw listing intact.
     pub fn alias(&mut self, source: &str, target: &str, reason: &str) -> Result<i64> {
         let tx = self

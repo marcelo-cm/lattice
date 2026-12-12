@@ -7,6 +7,8 @@ use serde_json::json;
 
 #[derive(Subcommand)]
 pub enum Command {
+    /// Rank possible duplicate recordings locally without changing the library.
+    Candidates,
     /// Normalize a set performer spelling in derived results.
     Alias {
         source: String,
@@ -43,10 +45,11 @@ pub enum Command {
 impl Command {
     pub fn run(self, path: &Path) -> Result<String> {
         let mut library = match self {
-            Self::Preview { .. } | Self::History => Library::snapshot(path)?,
+            Self::Candidates | Self::Preview { .. } | Self::History => Library::snapshot(path)?,
             _ => Library::open(path)?,
         };
         let result = match self {
+            Self::Candidates => library.identity_candidates()?,
             Self::Alias {
                 source,
                 keep,

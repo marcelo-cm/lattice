@@ -18,6 +18,23 @@ On first open, older libraries keep their v1 UUIDs and preference targets. Migra
 
 To move a library between Macs, quit Lattice and use a consistent SQLite backup of the whole library. A single set export retains source evidence and set identity only. A fresh library can assign different recording UUIDs to identical documents.
 
+## Find possible duplicates
+
+Run `lattice identity candidates` to review active recordings offline. A listing for “Night Drive” might omit a guest credited on “Night Drive!” in another set. The JSON includes both recordings, their UUIDs, title similarity, provider keys and cautions. This read-only scan includes blocked tracks and skips rejected pairs. It leaves imports and doctor rules unchanged.
+
+The first credited artist must match after lowercasing and removing punctuation and spaces. Both titles and artists need alphanumeric text. Version labels must agree after case and whitespace normalization, so an explicit club edit stays separate from an unlabeled listing. Two missing labels still leave the version unknown.
+
+Compare compact titles with normalized Levenshtein similarity from `strsim`. Keep scores of at least 0.8. Sort by descending review priority, then descending similarity, then UUIDs. Priority measures review order only.
+
+| Priority | Evidence |
+| --- | --- |
+| 3 | A shared provider ID with no conflicting IDs |
+| 2 | Matching compact title and ordered credits without conflicting IDs |
+| 1 | Similar title or different credits without shared or conflicting IDs |
+| 0 | A provider has different IDs on the two recordings, overriding all other signals |
+
+Check the actual edit before merging, particularly when guest credits differ. The first and second UUIDs are in stable order. Choose which recording to keep before using `identity preview`. Route impact never increases match priority.
+
 ## Review identity decisions
 
 Two listings may credit the same DJ differently or omit a featured artist. Start with `lattice doctor --format json`. ART001 lists set UUIDs. REC002 lists recording UUIDs. Use recording UUIDs for preview, merge and reject. All identity commands return JSON.
