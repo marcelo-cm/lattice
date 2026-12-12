@@ -175,7 +175,7 @@ fn library() -> Result<Library> {
 
 fn run(command: Cli) -> Result<(String, ExitCode)> {
     let output = match command {
-        Cli::Serato(command) => command.run(&mut library()?),
+        Cli::Serato(command) => command.run(library),
         Cli::Session(command) if command.uses_snapshot() => {
             command.run(&mut Library::snapshot(&library_path()?)?)
         }

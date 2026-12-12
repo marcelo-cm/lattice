@@ -2,7 +2,34 @@
 
 [Roadmap](../../product/ROADMAP.md) · [Set import](../../features/set-import/README.md) · [Spotify catalog access](../spotify/README.md)
 
-**Library sync is available.** Live deck observation and personal history import still need rehearsal on the performance Mac.
+**Library sync and completed history import are available.** Live input is provisional until we measure it with a controller.
+
+## History and live input
+
+During practice, follow Serato without starting a manual session.
+
+```sh
+lattice session live --serato
+```
+
+The watcher reads committed history once per second. It uses the latest open played entry in the newest session. During overlap this may differ from what the crowd hears. The library and preferences are a launch snapshot. Restart after syncing. Type `quit` or press Ctrl-C to stop. Pipe output for JSON lines on changes or add `--once` for one frame.
+
+- **Provisional** means an exact recording match. The normal session filters apply.
+- **Gap** means identity or order is uncertain, or processing is pending. No suggestions cross this gap.
+- **Waiting** means there is no current open play.
+- **Stale** suppresses suggestions on read failure, future timestamps or a start over ten minutes ago. This conservative cutoff also affects long tracks. Switch to manual input if needed.
+
+After Serato closes a session, list it, preview the sequence and explicitly save it. Replace 7 with the listed ID.
+
+```sh
+lattice serato history
+lattice serato history 7
+lattice serato import-history 7
+```
+
+Only played rows count. Check overlapping decks and ambiguous edits in the preview. Equal starts and missing titles or artists leave unresolved positions. Open sessions and incomplete plays cannot be imported. The database identity and session ID keep repeat imports from duplicating evidence. A changed document for the same source conflicts. Save a performance via one route only, since manual history has a separate identity.
+
+Observation never saves plays. Import writes only to Lattice. Set `LATTICE_SERATO_DB` to point at another master database for these commands or sync. No Spotify login is required by Lattice.
 
 A DJ plays A, auditions B in headphones, ejects it and brings in C. Lattice should keep suggesting from A until the handoff and learn A → C exactly once. A library listing, a loaded deck and a confirmed play answer different questions.
 

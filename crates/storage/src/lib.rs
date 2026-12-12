@@ -3,11 +3,14 @@
 
 mod doctor;
 mod entries;
+mod history;
 mod identity;
 mod recordings;
 mod serato;
 mod session;
 mod taste;
+
+pub use history::SeratoFrame;
 
 use std::path::Path;
 

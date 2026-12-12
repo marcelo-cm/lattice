@@ -1,4 +1,5 @@
 mod live;
+mod observe;
 mod recommend;
 mod replay;
 
@@ -30,8 +31,16 @@ enum Format {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Show the active manual session, or rehearse a saved set without writing plays.
-    Live { set: Option<String> },
+    /// Show the manual session, rehearse a set or follow provisional Serato input.
+    Live {
+        set: Option<String>,
+        /// Observe the most recent open Serato play without writing history.
+        #[arg(long, conflicts_with = "set")]
+        serato: bool,
+        /// Read one frame and exit.
+        #[arg(long, requires = "serato")]
+        once: bool,
+    },
     /// Step through a saved set by number, portable UUID or unique title fragment.
     Replay { set: String },
     /// Suggest unplayed follow-ups to the current recording in the active session.
@@ -65,7 +74,10 @@ impl Args {
     pub fn uses_snapshot(&self) -> bool {
         matches!(
             self.command,
-            Command::Live { set: Some(_) } | Command::Replay { .. } | Command::Next
+            Command::Live { serato: true, .. }
+                | Command::Live { set: Some(_), .. }
+                | Command::Replay { .. }
+                | Command::Next
         )
     }
 
@@ -75,8 +87,13 @@ impl Args {
             |f| matches!(f, Format::Terminal),
         );
         let session = match self.command {
-            Command::Live { set: Some(set) } => return replay::run(library, &set, terminal, true),
-            Command::Live { set: None } => return live::manual(library, terminal),
+            Command::Live {
+                serato: true, once, ..
+            } => return observe::run(library, terminal, once),
+            Command::Live { set: Some(set), .. } => {
+                return replay::run(library, &set, terminal, true);
+            }
+            Command::Live { set: None, .. } => return live::manual(library, terminal),
             Command::Replay { set } => return replay::run(library, &set, terminal, false),
             Command::Next => return recommend::manual(library, terminal),
             Command::Start => library.start_session()?,

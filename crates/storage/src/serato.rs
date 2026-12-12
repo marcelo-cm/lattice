@@ -44,6 +44,34 @@ pub(super) fn load_pool(db: &Connection, graph: &mut Graph) -> Result<()> {
     Ok(())
 }
 
+// Both catalog and history queries put title, artist and remixer at columns 1–3.
+pub(super) fn source_track(row: &rusqlite::Row<'_>) -> Result<Track> {
+    let artist: String = row.get(2)?;
+    let track = Track {
+        title: row.get(1)?,
+        artists: artist
+            .split(", ")
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect(),
+        featured_artists: Vec::new(),
+        version: row
+            .get::<_, Option<String>>(3)?
+            .filter(|s| !s.trim().is_empty()),
+        external_ids: BTreeMap::new(),
+    };
+    Ok(track)
+}
+
+pub(super) fn open_source(path: &Path) -> Result<Connection> {
+    let source = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .with_context(|| format!("cannot read Serato database {}", path.display()))?;
+    source.busy_timeout(Duration::from_millis(500))?;
+    source.execute_batch("PRAGMA query_only=ON; PRAGMA trusted_schema=OFF;")?;
+    Ok(source)
+}
+
 fn copy_catalog(source: &Connection, db: &Connection) -> Result<()> {
     let mut assets = source.prepare(
         "SELECT a.id,a.name,a.artist,a.remixer,a.portable_id,l.path,a.bpm,a.key,
@@ -58,21 +86,7 @@ fn copy_catalog(source: &Connection, db: &Connection) -> Result<()> {
     let mut rows = assets.query([])?;
     while let Some(row) = rows.next()? {
         let id: i64 = row.get(0)?;
-        let artist: String = row.get(2)?;
-        let track = Track {
-            title: row.get(1)?,
-            artists: artist
-                .split(", ")
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(str::to_owned)
-                .collect(),
-            featured_artists: Vec::new(),
-            version: row
-                .get::<_, Option<String>>(3)?
-                .filter(|s| !s.trim().is_empty()),
-            external_ids: BTreeMap::new(),
-        };
+        let track = source_track(row)?;
         let hint = if track.needs_source_key() {
             None
         } else {
@@ -175,10 +189,7 @@ fn admit(db: &Connection, asset: i64, reason: &str) -> Result<(String, String)> 
 impl Library {
     /// Replace the cache atomically from one read-only SQLite transaction, including committed WAL pages.
     pub fn sync_serato(&mut self, path: &Path) -> Result<Value> {
-        let mut source = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
-            .with_context(|| format!("cannot read Serato catalog {}", path.display()))?;
-        source.busy_timeout(Duration::from_millis(500))?;
-        source.execute_batch("PRAGMA query_only=ON; PRAGMA trusted_schema=OFF;")?;
+        let mut source = open_source(path)?;
         let snapshot = source.transaction()?;
         let tx = self
             .0
