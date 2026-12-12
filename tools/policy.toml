@@ -2,7 +2,7 @@
 [dependencies]
 lattice = ["lattice-core", "lattice-storage", "anyhow", "clap", "serde", "serde_json", "unicode-width"]
 lattice-storage = ["lattice-core", "anyhow", "rusqlite", "serde_json"]
-lattice-core = ["chrono", "schemars", "serde", "serde_json", "serde_path_to_error", "uuid"]
+lattice-core = ["jiff", "schemars", "serde", "serde_json", "serde_path_to_error", "uuid"]
 
 # A module can only reference the earlier layers listed here.
 [imports]

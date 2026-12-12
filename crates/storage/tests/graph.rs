@@ -68,6 +68,7 @@ fn personal_rates_use_known_followups_and_keep_imported_history_separate() -> Re
     let mut set = json!({
         "schema_version": 1,
         "title": "Reference",
+        "performed_at": "2025-11-01T01:00:00Z",
         "artists": ["DJ One"],
         "primary_source": "list",
         "sources": {"list": {"type": "tracklist", "url": "https://example.org/set"}},
@@ -97,7 +98,7 @@ fn personal_rates_use_known_followups_and_keep_imported_history_separate() -> Re
     assert_eq!(stats.personal.rate, Some(0.5));
     assert_eq!(stats.personal.latest_date.as_deref(), Some("2026-02-01"));
     assert_eq!(stats.imported.rate, Some(1.0));
-    assert!(stats.imported.latest_date.is_none());
+    assert_eq!(stats.imported.latest_date.as_deref(), Some("2025-11-01"));
     let outgoing = graph.transitions(&b.id, Direction::From).context("B")?;
     assert!(outgoing[0].stats.imported.rate.is_none());
     Ok(())

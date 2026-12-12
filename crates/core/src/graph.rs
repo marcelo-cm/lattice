@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use chrono::{DateTime, NaiveDate};
+use jiff::{Timestamp, civil::Date, tz::TimeZone};
 use serde::Serialize;
 
 use crate::set::{Selection, SetDocument, SetOrigin, portable_set_id};
@@ -100,13 +100,14 @@ impl TransitionStats {
                 SetOrigin::Imported => &mut stats.imported,
             };
             group.count += 1;
-            if let Some(raw) = source.performed_at.as_deref() {
-                let date = raw.trim().parse::<NaiveDate>().or_else(|_| {
-                    DateTime::parse_from_rfc3339(raw.trim()).map(|time| time.date_naive())
-                });
-                if let Ok(day) = date {
-                    group.latest_date = group.latest_date.take().max(Some(day.to_string()));
-                }
+            if let Some(raw) = source.performed_at.as_deref().map(str::trim)
+                && let Ok(day) = raw.parse::<Date>().or_else(|_| {
+                    // Civil dates reject the UTC designator on timestamps.
+                    raw.parse::<Timestamp>()
+                        .map(|time| time.to_zoned(TimeZone::UTC).date())
+                })
+            {
+                group.latest_date = group.latest_date.take().max(Some(day.to_string()));
             }
         }
         stats.distinct_sets = sets.len();
