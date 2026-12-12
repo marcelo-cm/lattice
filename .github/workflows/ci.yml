@@ -12,6 +12,21 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check every new commit subject
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          git rev-list "$BEFORE..$GITHUB_SHA" > "$RUNNER_TEMP/commits"
+          while read -r commit; do
+            git show -s --format=%s "$commit" > "$RUNNER_TEMP/subject"
+            .githooks/commit-msg "$RUNNER_TEMP/subject" || {
+              echo "::error::Invalid commit subject in $commit"
+              exit 1
+            }
+          done < "$RUNNER_TEMP/commits"
       - name: Install pinned toolchain
         run: rustup show active-toolchain
       - name: Check formatting

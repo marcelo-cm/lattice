@@ -17,6 +17,8 @@ Use synthetic examples. Keep personal listening history, private links, local fi
 
 Enable immediate commit feedback once per clone with `git config --local core.hooksPath .githooks`. This replaces the active hook path for this clone, so check for existing hooks first.
 
+The hook blocks invalid subjects locally. CI applies the same check to every new commit after a push. A clone without the hook can still push an invalid subject.
+
 1. Start on `main` and run `git pull --ff-only`.
 2. Commit one focused change. Push with `git push origin main`.
 3. Check [CI](https://github.com/marcelo-cm/lattice/actions/workflows/ci.yml). Fix failures on `main` with a follow-up commit.
