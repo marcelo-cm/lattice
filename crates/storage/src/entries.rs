@@ -1,5 +1,7 @@
 use anyhow::{Context, Result, ensure};
+use lattice_core::session::{Replay, ReplayStep, SessionEvent, SetId};
 use lattice_core::set::{Selection, SetDocument};
+use lattice_core::track::RecordingId;
 use rusqlite::{Connection, TransactionBehavior, params};
 use serde_json::{Value, json};
 
@@ -189,5 +191,41 @@ impl Library {
         Self::load_graph(&tx)?;
         tx.commit()?;
         Ok(json!({"undone":decision,"set_id":id,"entry":key}))
+    }
+}
+
+impl Library {
+    /// Load effective entry decisions and canonical IDs without creating a manual session.
+    pub fn replay(&self, id: SetId) -> Result<Replay> {
+        let db = self.0.unchecked_transaction()?;
+        let (_, input) = document(&db, id.0)?;
+        let mut set = SetDocument::parse_saved(&input).map_err(anyhow::Error::msg)?;
+        apply(&db, id.0, &mut set)?;
+        let mut binding = db.prepare(
+            "SELECT t.canonical FROM entry_bindings b JOIN recording_targets t ON t.id=b.recording_id
+             WHERE b.set_id=?1 AND b.entry_key=?2 AND b.candidate_key=?3",
+        )?;
+        let mut steps = Vec::with_capacity(set.entries.len());
+        for mut entry in set.entries {
+            let event = match entry.selected {
+                Selection::Unresolved => SessionEvent::Gap,
+                Selection::Candidate(key) => {
+                    let recording = binding
+                        .query_row(params![id.0, entry.key, key], |r| r.get(0))
+                        .with_context(|| format!("missing recording for entry {}", entry.key))?;
+                    let track = entry
+                        .candidates
+                        .remove(&key)
+                        .context("missing selected recording")?;
+                    SessionEvent::Play(RecordingId(recording), track)
+                }
+            };
+            steps.push(ReplayStep {
+                entry_key: entry.key,
+                marker_ms: entry.marker_ms,
+                event,
+            });
+        }
+        Replay::new(steps).context("cannot replay an empty set")
     }
 }

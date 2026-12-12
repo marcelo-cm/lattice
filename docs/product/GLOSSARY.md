@@ -27,11 +27,13 @@ Generated from core Rust docs and `tools/policy.toml`. Run `just glossary` to re
 | Position | [graph](../../crates/core/src/graph.rs) | An entry key and optional listening marker in one set. |
 | Rating | [taste](../../crates/core/src/taste.rs) | A personal like or dislike for a recording or a directed move. |
 | RecordingId | [track](../../crates/core/src/track.rs) | Permanent library identity captured at confirmation, independent of display metadata. |
+| Replay | [session](../../crates/core/src/session.rs) | An in-memory traversal of a saved set. Only uninterrupted steps share context. |
+| ReplayStep | [session](../../crates/core/src/session.rs) | One source entry in a replay, preserving its original key and optional listening marker. |
 | Rule | [doctor](../../crates/core/src/doctor.rs) | A closed library check with a stable code, severity and suggested action. |
 | Selection | [set](../../crates/core/src/set.rs) | A chosen candidate key or an explicit unresolved entry. |
 | Sequence | Product | The order reported by a source. Order alone cannot establish how two recordings were mixed. |
 | Session | [session](../../crates/core/src/session.rs) | An ordered DJ timeline that contributes to personal history only when explicitly saved. |
-| SessionEvent | [session](../../crates/core/src/session.rs) | A confirmed recording and frozen metadata together, or an unknown position. |
+| SessionEvent | [session](../../crates/core/src/session.rs) | A recording and its metadata together, or an unknown position. |
 | SessionId | [session](../../crates/core/src/session.rs) | Local numeric identifier of a DJ session. |
 | SessionStep | [session](../../crates/core/src/session.rs) | One confirmed recording or unknown position, with its time and optional deck. |
 | Set | Product | An ordered selection of music, planned or performed. |

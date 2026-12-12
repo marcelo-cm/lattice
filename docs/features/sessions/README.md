@@ -1,4 +1,4 @@
-# Manual sessions
+# Sessions
 
 Confirm each track when you actually play it. A cue or suggestion alone adds nothing. Use a unique library title or recording ID. Deck numbers are optional labels. A new play advances the timeline without assuming another deck stopped.
 
@@ -33,3 +33,32 @@ The terminal reports observed pairs. The existing JSON field `transitions` count
 Personal saves reuse each confirmed library ID even if credits are incomplete. A historical snapshot preserves what the DJ saw. Undoing an entry decision cannot delete a recording referenced by the session log, including a retracted play.
 
 Manual confirmations record wall time. Serato playback and files stay untouched.
+
+## Replay
+
+Explore a saved set without creating a performance. Start with a local number, portable UUID or unique title fragment. Use `lattice sets list` to disambiguate titles.
+
+```sh
+lattice session replay "Example set"
+```
+
+The first entry appears paused. Type a command and press Return.
+
+| Input | Effect |
+| --- | --- |
+| Return or `next` | Advance one entry and pause |
+| `play` | Advance every three seconds until paused or at the last entry |
+| `pause` | Hold the current entry |
+| `seek 9` | Jump to entry 9, clear previous context and pause |
+| `restart` | Return to entry 1 with fresh context |
+| `quit` or end of input | Exit and discard the cursor |
+
+Replay simulates the track order without playing audio. Source markers are for reference. Missing markers display as `--:--`. Gaps remain in the timeline and clear both current and previous tracks. A later known entry becomes current with no predecessor.
+
+Replay reads a snapshot with entry corrections and canonical recording IDs while retaining the original track credits. It never updates the library, including when a manual session is active or `session_personal` is enabled.
+
+For agents, pipe commands on stdin. Piped stdout defaults to one JSON object per line, starting with the initial frame. Each frame includes the set identifiers, source entry key, position, total, marker, state, current and previous. Use `--format json` to force this in a terminal.
+
+```sh
+printf 'seek 2\nnext\nrestart\nquit\n' | lattice session replay 1 --format json
+```

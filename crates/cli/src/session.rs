@@ -1,3 +1,5 @@
+mod replay;
+
 use std::io::{self, IsTerminal};
 
 use anyhow::Result;
@@ -26,6 +28,8 @@ enum Format {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Step through a saved set by number, portable UUID or unique title fragment.
+    Replay { set: String },
     /// Begin a new session.
     Start,
     /// Confirm a track by UUID, exact title or unique search term.
@@ -52,8 +56,17 @@ enum Command {
 }
 
 impl Args {
+    pub fn is_replay(&self) -> bool {
+        matches!(self.command, Command::Replay { .. })
+    }
+
     pub fn run(self, library: &mut Library) -> Result<String> {
+        let terminal = self.format.map_or_else(
+            || io::stdout().is_terminal(),
+            |f| matches!(f, Format::Terminal),
+        );
         let session = match self.command {
+            Command::Replay { set } => return replay::run(library, &set, terminal),
             Command::Start => library.start_session()?,
             Command::Play { track, deck } => {
                 let graph = library.graph()?;
@@ -68,10 +81,6 @@ impl Args {
                 library.end_session(save)?
             }
         };
-        let terminal = self.format.map_or_else(
-            || io::stdout().is_terminal(),
-            |f| matches!(f, Format::Terminal),
-        );
         let (current, previous) = session.focus();
         let plays = session.play_count();
         let moves = session.observation_count();

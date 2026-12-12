@@ -1,4 +1,4 @@
-//! Manual session context and conversion to a personal tracklist.
+//! Shared timeline context for manual sessions and read-only replay.
 
 use serde::{Serialize, Serializer};
 use serde_json::{Value, json};
@@ -13,9 +13,9 @@ pub struct SessionId(pub i64);
 #[derive(Clone, Copy, Serialize)]
 pub struct SetId(pub i64);
 
-/// A confirmed recording and frozen metadata together, or an unknown position.
+/// A recording and its metadata together, or an unknown position.
 pub enum SessionEvent {
-    /// A recording explicitly confirmed by the DJ.
+    /// A confirmed play or a selected recording during replay.
     Play(RecordingId, Track),
     /// An unknown position that interrupts the sequence.
     Gap,
@@ -96,10 +96,7 @@ impl Session {
 
     /// Latest known focus and its direct predecessor. Never reach across a gap.
     pub fn focus(&self) -> (Option<&SessionStep>, Option<&SessionStep>) {
-        let mut recent = self.steps.iter().rev();
-        let current = recent.next().filter(|s| s.event.play().is_some());
-        let previous = current.and_then(|_| recent.next().filter(|s| s.event.play().is_some()));
-        (current, previous)
+        focus(&self.steps, |s| &s.event)
     }
 
     /// Build v1 input for the same document validator used by imports.
@@ -124,5 +121,81 @@ impl Session {
             "primary_source":"manual","sources":{"manual":{"type":"tracklist","url":self.source_url}},
             "entries":entries
         })
+    }
+}
+
+fn focus<T>(steps: &[T], event: impl Fn(&T) -> &SessionEvent) -> (Option<&T>, Option<&T>) {
+    let mut recent = steps.iter().rev();
+    let current = recent.next().filter(|s| event(s).play().is_some());
+    let previous = current.and_then(|_| recent.next().filter(|s| event(s).play().is_some()));
+    (current, previous)
+}
+
+/// One source entry in a replay, preserving its original key and optional listening marker.
+#[derive(Serialize)]
+pub struct ReplayStep {
+    /// Key in the saved source document.
+    pub entry_key: String,
+    /// Source position in milliseconds when supplied.
+    pub marker_ms: Option<u64>,
+    /// Recording or gap after applying entry decisions.
+    #[serde(flatten)]
+    pub event: SessionEvent,
+}
+
+/// An in-memory traversal of a saved set. Only uninterrupted steps share context.
+pub struct Replay {
+    steps: Vec<ReplayStep>,
+    start: usize,
+    index: usize,
+}
+
+impl Replay {
+    /// Start at the first entry of a nonempty set.
+    pub fn new(steps: Vec<ReplayStep>) -> Option<Self> {
+        (!steps.is_empty()).then_some(Self {
+            steps,
+            start: 0,
+            index: 0,
+        })
+    }
+
+    /// One-based position in the complete set.
+    pub fn position(&self) -> usize {
+        self.index + 1
+    }
+
+    /// Total source positions including gaps.
+    pub fn total(&self) -> usize {
+        self.steps.len()
+    }
+
+    /// Raw entry at the cursor, even at a gap.
+    pub fn step(&self) -> &ReplayStep {
+        &self.steps[self.index]
+    }
+
+    /// Advance one position without wrapping at the end.
+    pub fn advance(&mut self) -> bool {
+        if self.position() == self.total() {
+            return false;
+        }
+        self.index += 1;
+        true
+    }
+
+    /// Jump to a one-based position and discard prior context. Invalid positions leave state intact.
+    pub fn seek(&mut self, position: usize) -> bool {
+        if !(1..=self.total()).contains(&position) {
+            return false;
+        }
+        self.index = position - 1;
+        self.start = self.index;
+        true
+    }
+
+    /// Current and previous recordings since the most recent seek or gap.
+    pub fn focus(&self) -> (Option<&ReplayStep>, Option<&ReplayStep>) {
+        focus(&self.steps[self.start..=self.index], |s| &s.event)
     }
 }

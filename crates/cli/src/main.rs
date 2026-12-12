@@ -21,7 +21,7 @@ use serde_json::json;
 #[derive(Parser)]
 #[command(name = "lattice", version)]
 enum Cli {
-    /// Log a manual DJ session and optionally save personal history.
+    /// Replay a set or log a manual DJ session.
     Session(session::Args),
     /// Inspect, resolve and undo individual set entries.
     #[command(subcommand)]
@@ -171,6 +171,9 @@ fn library() -> Result<Library> {
 
 fn run(command: Cli) -> Result<(String, ExitCode)> {
     let output = match command {
+        Cli::Session(command) if command.is_replay() => {
+            command.run(&mut Library::snapshot(&library_path()?)?)
+        }
         Cli::Session(command) => command.run(&mut library()?),
         Cli::Entries(command) => command.run(&library_path()?),
         Cli::Identity(command) => command.run(&library_path()?),
@@ -253,7 +256,9 @@ fn run_sets(command: Sets) -> Result<String> {
 fn main() -> ExitCode {
     match run(Cli::parse()) {
         Ok((output, status)) => {
-            println!("{output}");
+            if !output.is_empty() {
+                println!("{output}");
+            }
             status
         }
         Err(error) => {
