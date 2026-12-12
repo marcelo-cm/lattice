@@ -1,1 +1,98 @@
 //! Local persistence for Lattice.
+
+use std::path::Path;
+
+use anyhow::{Context, Result, anyhow, ensure};
+use lattice_core::set::SetDocument;
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use serde_json::Value;
+
+pub struct Library(Connection);
+
+pub struct SetSummary {
+    pub id: i64,
+    pub title: String,
+    pub entries: i64,
+    pub source_url: String,
+}
+
+pub enum Import {
+    Added(i64),
+    Existing(i64),
+}
+
+impl Library {
+    pub fn open(path: &Path) -> Result<Self> {
+        let db = Connection::open(path)?;
+        db.execute_batch(
+            "CREATE TABLE IF NOT EXISTS sets (
+                id INTEGER PRIMARY KEY,
+                source_url TEXT NOT NULL UNIQUE,
+                document TEXT NOT NULL CHECK (json_valid(document))
+            ) STRICT;",
+        )?;
+        Ok(Self(db))
+    }
+
+    pub fn import(&mut self, input: &str) -> Result<Import> {
+        let set = SetDocument::parse(input).map_err(anyhow::Error::msg)?;
+        let source = set
+            .sources
+            .get(&set.primary_source)
+            .context("missing primary source")?;
+        let url = source.url.trim();
+        ensure!(!url.is_empty(), "primary source URL is empty");
+
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let existing = tx
+            .query_row(
+                "SELECT id, document FROM sets WHERE source_url = ?1",
+                [url],
+                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
+            )
+            .optional()?;
+        if let Some((id, saved)) = existing {
+            ensure!(
+                serde_json::from_str::<Value>(&saved)? == serde_json::from_str::<Value>(input)?,
+                "set {id} already uses {url} with different data. Run lattice sets inspect {id} to compare. No changes saved."
+            );
+            return Ok(Import::Existing(id));
+        }
+
+        tx.execute(
+            "INSERT INTO sets (source_url, document) VALUES (?1, ?2)",
+            params![url, input],
+        )?;
+        let id = tx.last_insert_rowid();
+        tx.commit()?;
+        Ok(Import::Added(id))
+    }
+
+    pub fn list(&self) -> Result<Vec<SetSummary>> {
+        let mut query = self.0.prepare(
+            "SELECT id, json_extract(document, '$.title'),
+                    json_array_length(document, '$.entries'), source_url
+             FROM sets ORDER BY id",
+        )?;
+        let rows = query.query_map([], |row| {
+            Ok(SetSummary {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                entries: row.get(2)?,
+                source_url: row.get(3)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn inspect(&self, id: i64) -> Result<String> {
+        self.0
+            .query_row("SELECT document FROM sets WHERE id = ?1", [id], |row| {
+                row.get(0)
+            })
+            .optional()?
+            .ok_or_else(|| anyhow!("set {id} not found. Run lattice sets list for available IDs."))
+    }
+}

@@ -6,7 +6,7 @@ A local-first DJ tool for exploring how tracks connect across sets.
 
 Lattice starts with the transitions you remember, the sets you've played, and the mixes you want to learn from. The goal is to ask that question from a terminal or through an AI agent and get back a short list of tracks, each with a reason and a way to hear the original moment.
 
-**Status — set validation.** The CLI generates the [set schema](docs/features/set-import/README.md) and checks JSON files locally. Saving sets and querying the graph are planned.
+**Status — local set library.** The CLI validates, saves and retrieves [set documents](docs/features/set-import/README.md) in SQLite. Graph queries are planned.
 
 ## Try the CLI
 
@@ -15,6 +15,9 @@ Install [rustup](https://rustup.rs/), then run this from the repository root. Th
 ```sh
 cargo run --locked --bin lattice -- sets schema
 cargo run --locked --bin lattice -- sets validate set.json
+cargo run --locked --bin lattice -- sets import set.json
+cargo run --locked --bin lattice -- sets list
+cargo run --locked --bin lattice -- sets inspect 1
 ```
 
 ## How it works in a set

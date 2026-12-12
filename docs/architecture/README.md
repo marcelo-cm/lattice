@@ -4,7 +4,7 @@
 
 The Rust workspace separates the Clap CLI (`crates/cli`), persistence (`crates/storage`) and domain rules (`crates/core`). The CLI depends on both libraries. Storage depends on core. Core has no dependencies.
 
-The diagram shows the planned flow once SQLite storage and set import are available.
+SQLite stores each validated set as one JSON document with a unique primary source URL. A transaction covers the duplicate check and insertion. The diagram includes future clients and source adapters.
 
 ```text
 DJ or agent ── terminal ──┐

@@ -5,7 +5,10 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+anyhow = "1"
 lattice-core.workspace = true
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde_json = "1"
 
 [lints]
 workspace = true
