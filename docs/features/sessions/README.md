@@ -117,6 +117,21 @@ Offsets under `musical_review` in JSON are seconds from the marker. Negative mea
 - `phrase_candidate_offset_s` locates the strongest sustained backing change within six seconds either way. It compares median drum, bass and other stem levels over two seconds on each side. Weak contrast returns null. A breakdown, fader move or loop exit can produce a change. This does not locate a guaranteed downbeat or measure the alignment of two independent grids.
 - `possible_vocal_overlap_offset_s` gives one listening cue within four seconds of the marker. It requires two harmonic series in at least five of six consecutive 100 ms frames with audible estimated vocals. Null means insufficient evidence. Harmonies and separation artifacts can trigger it. Unpitched speech, unison vocals and brief collisions may escape detection.
 
+## Audition alternative transitions
+
+If a hard swap feels early, keep the incoming hook fixed and try leaving the previous track four or eight bars earlier or later. Give Lattice the two local source files and their original cue positions in seconds. A mixed recording alone cannot restore the parts of each track that were cut.
+
+```sh
+lattice session alternatives outgoing.mp3 incoming.mp3 \
+  --out-at 96 --in-at 16 --output practice-cuts
+```
+
+The command reads BPM tags using ffprobe. Use `--out-bpm` and `--in-bpm` for missing or inaccurate tags. It assumes constant tempo, four beats per bar and a ratio within 6% of unity. For example, at 120 BPM a four-bar delay moves the outgoing exit from 96 to 104 seconds. The incoming track still starts at 16 seconds.
+
+FFmpeg creates a new directory of 18-second MP3 previews. Every cut lands at nine seconds with a brief fade on each side to avoid clicks. The incoming track plays at the outgoing tempo. All previews share the same gain. These are full-track hard cuts without loops, stems or an overlapping blend. The baseline uses your supplied timing. Out-of-range alternatives are omitted. Existing directories are refused to avoid overwriting a previous comparison.
+
+Each preview runs through audio review, including optional musical review if enabled. With `--format json`, `previews` lists each signed bar offset, exit time, file path and reading. An unavailable reading leaves the preview intact with a review error. Review times refer to the clip. No preview enters the graph or changes a Serato cue.
+
 ## Replay
 
 Explore a saved set without creating a performance. Start with a local number, portable UUID or unique title fragment. Use `lattice sets list` to disambiguate titles.

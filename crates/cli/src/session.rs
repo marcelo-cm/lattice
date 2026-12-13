@@ -1,3 +1,4 @@
+mod alternatives;
 mod audio;
 mod capture;
 mod evaluate;
@@ -58,6 +59,8 @@ enum Command {
     Feedback { file: Option<PathBuf> },
     /// Measure a transition in a mix or compare it with another recording.
     Evaluate(evaluate::Args),
+    /// Audition a hard swap and earlier or later exits from two local tracks.
+    Alternatives(alternatives::Args),
     /// Step through a saved set by number, portable UUID or unique title fragment.
     Replay { set: String },
     /// Suggest unplayed follow-ups to the current recording in the active session.
@@ -113,6 +116,7 @@ impl Args {
             Command::Live { serato: true, .. }
                 | Command::Feedback { .. }
                 | Command::Evaluate(_)
+                | Command::Alternatives(_)
                 | Command::Live { set: Some(_), .. }
                 | Command::Replay { .. }
                 | Command::Next
@@ -140,6 +144,7 @@ impl Args {
                 return observe::run(library, terminal, once, log, recorder);
             }
             Command::Evaluate(args) => return args.run(terminal),
+            Command::Alternatives(args) => return args.run(terminal),
             Command::Feedback { file } => return feedback::run(library, path, file, terminal),
             Command::Live { set: Some(set), .. } => {
                 return replay::run(library, &set, terminal, true);
