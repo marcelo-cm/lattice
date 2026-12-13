@@ -11,9 +11,12 @@ use crate::config::Config;
 use crate::track::label;
 
 use super::capture::directory;
+use super::evaluate;
 
 #[derive(Default)]
 struct Review {
+    audio_start: Option<u64>,
+    handoffs: Vec<u64>,
     levels: [Option<u64>; 2],
     full_since: Option<u64>,
     down_since: Option<u64>,
@@ -62,6 +65,7 @@ impl Review {
             && down >= start
         {
             let hold = (down - start) / 1000;
+            self.handoffs.push(at);
             let fall = (time - down) / 1000;
             self.timeline.push((
                 at,
@@ -77,6 +81,8 @@ impl Review {
         let data = &row["data"];
         let at = row["us"].as_u64().context("missing event time")? / 1000;
         match row["kind"].as_str() {
+            Some("audio") if data == "recording" => self.audio_start = Some(at),
+            Some("audio") => self.timeline.push((at, format!("Audio · {data}"))),
             Some("connected" | "disconnected") => {
                 self.connected |= row["kind"] == "connected";
                 self.levels = [None; 2];
@@ -233,7 +239,25 @@ pub(super) fn run(
         review.observe(&serde_json::from_str(&line?)?)?;
     }
     let links = references(library, &review.recordings)?;
-    let note = if header["data"]["partial"] == true {
+    let mut windows = Vec::new();
+    if let Some(start) = review.audio_start {
+        let audio = path.with_extension("m4a");
+        for &cut in &review.handoffs {
+            if let Some(offset) = cut.checked_sub(start) {
+                let seconds = offset as f64 / 1000.0;
+                match evaluate::read(&audio, seconds) {
+                    Ok(reading) => windows.push(reading),
+                    Err(error) => review
+                        .timeline
+                        .push((cut, format!("Audio unavailable · {error}"))),
+                }
+            }
+        }
+        review.timeline.sort_by_key(|row| row.0);
+    }
+    let note = if review.audio_start.is_some() {
+        "Serato application audio · approximate cut times. A channel position alone cannot confirm what was audible."
+    } else if header["data"]["partial"] == true {
         "Partial rehearsal · later channel faders and live focus unavailable. Check the audio for timing and clashes."
     } else if review.connected {
         "Controller gestures only. Check the audio for timing and clashes."
@@ -243,7 +267,8 @@ pub(super) fn run(
     if !terminal {
         return Ok(serde_json::to_string_pretty(&json!({
             "file":path,"presses":review.presses,"timeline_ms":review.timeline,
-            "references":links,"note":note
+            "references":links,"note":note,"audio_windows":windows,
+            "audio_file":review.audio_start.map(|_| path.with_extension("m4a"))
         }))?);
     }
     let mut lines = vec![
@@ -257,6 +282,20 @@ pub(super) fn run(
             ms / 1000 % 60,
             ms % 1000
         ));
+    }
+    if review.audio_start.is_some() {
+        lines.push(format!(
+            "Serato audio · {}",
+            path.with_extension("m4a").display()
+        ));
+        if windows.is_empty() {
+            lines.push(
+                "No complete measured cuts. Use session evaluate with a marker in seconds.".into(),
+            );
+        }
+        for window in windows {
+            lines.extend(window.summary().lines().map(str::to_owned));
+        }
     }
     if !links.is_empty() {
         lines.push(

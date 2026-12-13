@@ -80,7 +80,22 @@ Each version 1 JSON line has a kind, data and microseconds since launch. The sta
 
 Review shows button presses, repeat pad intervals and how long both channel faders were full before a drop to zero. A pause of at least 250 ms with both channels down prompts a listening check. This threshold is a review aid. It cannot establish audible silence or a mistake. Sampler pad names assume [Replace Sampler with Stems](https://support.serato.com/hc/en-us/articles/5852995594511-Stems-with-Serato-DJ-Lite). Presses alone cannot establish stem state, loop length, beat alignment or audio quality.
 
-When a fresh played recording matches a starting track in a favorite DJ's set, review links to the corresponding YouTube performance up to 15 seconds before the next track marker. Compare what the DJ chose and listen for how they introduced it. A marker is approximate. It cannot tell us when they moved a fader. No audio is recorded or downloaded.
+When a fresh played recording matches a starting track in a favorite DJ's set, review links to the corresponding YouTube performance up to 15 seconds before the next track marker. A marker is approximate. It cannot tell us when they moved a fader. Following a link is optional. Default capture only logs events.
+
+## Audio review
+
+On macOS with Swift installed, opt in for one continuous terminal session. Allow Screen & System Audio Recording if prompted. The helper requests Serato app audio only. It never falls back to the microphone. Check the recording status before mixing. Use quit or end to finalize the private AAC recording beside the log. Remove both the .m4a and .jsonl to discard it.
+
+```sh
+lattice session live --serato --audio
+lattice session feedback
+lattice session evaluate practice.m4a --at 42 --reference example.m4a --reference-at 98
+lattice session evaluate practice.m4a --at 42 --reference 'https://www.youtube.com/watch?v=lCpWVli_SCA' --reference-at 758
+```
+
+Install FFmpeg for analysis. Only explicit YouTube references require yt-dlp and network access. The reference streams through memory. Your practice file stays local. Feedback automatically checks recorded fader handoffs after both channels were full. Timing relative to the first audio event is approximate. For other moves, choose a center in seconds with at least eight seconds of audio on each side.
+
+Each 16-second window compares the first and last six seconds for RMS level change and estimated rhythmic pulse. Weak pulse evidence reads as unclear. The middle four seconds measure the shift in low-frequency share relative to the flanks and the quietest quarter-second relative to the quieter flank. Listen for the effect of changes in level, bass or space. Intentional breaks can trigger prompts. These measurements cannot establish beat alignment, stem choices or musical quality on their own. They leave recommendations unchanged.
 
 ## Replay
 

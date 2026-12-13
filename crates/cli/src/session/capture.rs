@@ -16,12 +16,25 @@ pub(super) fn directory(library: &Path) -> PathBuf {
 pub(super) struct Log {
     file: Arc<Mutex<Option<File>>>,
     start: Instant,
+    path: PathBuf,
 }
 
 impl Log {
-    fn create(path: &Path, stamp: u128) -> io::Result<File> {
-        let dir = directory(path);
-        fs::create_dir_all(&dir)?;
+    pub(super) fn audio_path(&self) -> io::Result<PathBuf> {
+        if self.file.lock().is_ok_and(|file| file.is_some()) {
+            Ok(self.path.with_extension("m4a"))
+        } else {
+            Err(io::Error::other(
+                "cannot create the performance log for audio",
+            ))
+        }
+    }
+
+    fn create(path: &Path) -> io::Result<File> {
+        fs::create_dir_all(
+            path.parent()
+                .ok_or_else(|| io::Error::other("missing capture directory"))?,
+        )?;
         let mut options = OpenOptions::new();
         options.write(true).create_new(true);
         #[cfg(unix)]
@@ -29,7 +42,7 @@ impl Log {
             use std::os::unix::fs::OpenOptionsExt;
             options.mode(0o600);
         }
-        options.open(dir.join(format!("{stamp}-{}.jsonl", std::process::id())))
+        options.open(path)
     }
 
     pub(super) fn start(path: &Path) -> Self {
@@ -37,8 +50,10 @@ impl Log {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_micros();
+        let path = directory(path).join(format!("{stamp}-{}.jsonl", std::process::id()));
         let log = Self {
-            file: Arc::new(Mutex::new(Self::create(path, stamp).ok())),
+            file: Arc::new(Mutex::new(Self::create(&path).ok())),
+            path,
             start: Instant::now(),
         };
         log.record("start", json!({"version":1,"unix_us":stamp}));

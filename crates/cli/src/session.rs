@@ -1,4 +1,6 @@
+mod audio;
 mod capture;
+mod evaluate;
 mod feedback;
 mod live;
 mod midi;
@@ -48,9 +50,14 @@ enum Command {
         /// Skip the local performance log for this rehearsal.
         #[arg(long, requires = "serato")]
         no_capture: bool,
+        /// Also record Serato application audio locally on macOS.
+        #[arg(long, requires = "serato", conflicts_with_all = ["once", "no_capture"])]
+        audio: bool,
     },
     /// Review controller timing from the latest local performance or a JSONL file.
     Feedback { file: Option<PathBuf> },
+    /// Measure a transition in a mix or compare it with another recording.
+    Evaluate(evaluate::Args),
     /// Step through a saved set by number, portable UUID or unique title fragment.
     Replay { set: String },
     /// Suggest unplayed follow-ups to the current recording in the active session.
@@ -105,6 +112,7 @@ impl Args {
             self.command,
             Command::Live { serato: true, .. }
                 | Command::Feedback { .. }
+                | Command::Evaluate(_)
                 | Command::Live { set: Some(_), .. }
                 | Command::Replay { .. }
                 | Command::Next
@@ -118,11 +126,20 @@ impl Args {
                 serato: true,
                 once,
                 no_capture,
+                audio,
                 ..
             } => {
                 let log = (terminal && !once && !no_capture).then(|| capture::Log::start(path));
-                return observe::run(library, terminal, once, log);
+                let recorder = if audio {
+                    Some(audio::Recorder::start(
+                        log.clone().context("audio requires terminal output")?,
+                    )?)
+                } else {
+                    None
+                };
+                return observe::run(library, terminal, once, log, recorder);
             }
+            Command::Evaluate(args) => return args.run(terminal),
             Command::Feedback { file } => return feedback::run(library, path, file, terminal),
             Command::Live { set: Some(set), .. } => {
                 return replay::run(library, &set, terminal, true);

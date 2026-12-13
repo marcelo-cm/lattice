@@ -9,6 +9,7 @@ use serde_json::json;
 use crate::serato::master_path;
 use crate::serato::review;
 
+use super::audio::Recorder;
 use super::capture::Log;
 use super::live;
 use super::midi::Listener;
@@ -90,6 +91,7 @@ pub(super) fn run(
     terminal: bool,
     once: bool,
     log: Option<Log>,
+    recorder: Option<Recorder>,
 ) -> Result<String> {
     let path = master_path()?;
     let mut engine = Engine::load(library, None)?;
@@ -181,10 +183,13 @@ pub(super) fn run(
         }
         previous = Some(change);
         loop {
-            let panel = listener
+            let mut panel = listener
                 .as_ref()
                 .map(|device| device.render(observer.decks()))
                 .unwrap_or_default();
+            if let Some(audio) = &recorder {
+                panel.push_str(&format!("\n  {}", audio.status()));
+            }
             if redraw || panel != last_panel {
                 let mut help = if once {
                     "Read only".to_owned()
@@ -217,6 +222,7 @@ pub(super) fn run(
                             "end" | "review" if terminal => {
                                 if let Some(draft) = practice.finish() {
                                     drop(listener);
+                                    drop(recorder);
                                     return review::review(
                                         library,
                                         &draft,
