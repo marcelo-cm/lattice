@@ -64,6 +64,24 @@ For manual input, run `lattice session start` once and then `lattice session liv
 
 The dashboard shows three recent positions, current track, input state and choices. Piped output uses JSON lines. Observed moves keep their scores and sources. If fewer than three qualify, compatible recordings can fill remaining places. They need a known key and tempo within 4% of the current track. Local copies rank first, then identical keys, relative major/minor, then adjacent Camelot numbers in the same mode. Smaller absolute tempo differences and then recording ID break ties. Missing metadata cannot generate a compatibility suggestion. These calculations leave observed edges and paths unchanged.
 
+## Performance feedback
+
+The continuous Serato terminal keeps a private, local controller log by default. Add `--no-capture` to skip it. One-shot and JSON observations never start a log. The terminal still offers its normal practice review and only an explicit save promotes plays. Quitting leaves the log available even if you discard the practice.
+
+```sh
+lattice session feedback
+lattice session feedback --format json
+lattice session feedback path/to/performance.jsonl
+```
+
+The latest log lives in `~/Library/Application Support/Lattice/library.sqlite3.performances/` by default. A custom library gets its own sibling directory with `.performances` appended. Files contain private track names and controller actions. Delete individual files to forget a rehearsal. These logs stay outside the graph and library transfers.
+
+Each version 1 JSON line has a kind, data and microseconds since launch. The start row anchors wall time. MIDI rows also carry CoreMIDI host ticks and microseconds for measuring intervals. Deck reports include loaded titles and Serato's latest played entry. Focus records which track Lattice displayed. A single raised channel can select the other open play among the last two when the crossfader allows it. Practice order stays unchanged.
+
+Review shows button presses, repeat pad intervals and how long both channel faders were full before a drop to zero. A pause of at least 250 ms with both channels down prompts a listening check. This threshold is a review aid. It cannot establish audible silence or a mistake. Sampler pad names assume [Replace Sampler with Stems](https://support.serato.com/hc/en-us/articles/5852995594511-Stems-with-Serato-DJ-Lite). Presses alone cannot establish stem state, loop length, beat alignment or audio quality.
+
+When a fresh played recording matches a starting track in a favorite DJ's set, review links to the corresponding YouTube performance up to 15 seconds before the next track marker. Compare what the DJ chose and listen for how they introduced it. A marker is approximate. It cannot tell us when they moved a fader. No audio is recorded or downloaded.
+
 ## Replay
 
 Explore a saved set without creating a performance. Start with a local number, portable UUID or unique title fragment. Use `lattice sets list` to disambiguate titles.

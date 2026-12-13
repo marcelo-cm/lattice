@@ -17,6 +17,12 @@ func describe(_ word: UInt32, at ticks: UInt64) {
     switch (word >> 20 & 15, channel, control) {
     case (8...9, 1...4, 11): name = "play_pause"
     case (8...9, 1...4, 88): name = "sync"
+    case (8...9, 1...2, 18): name = "loop_half"
+    case (8...9, 1...2, 19): name = "loop_double"
+    case (8...9, 1...2, 20): name = "auto_loop"
+    case (8...9, 8, 16...23), (8...9, 10, 16...23): name = "loop_pad"
+    case (8...9, 8, 48...51), (8...9, 10, 48...51): name = "sampler_pad"
+    case (8...9, 8, 0...7), (8...9, 10, 0...7): name = "hot_cue_pad"
     case (11, 1...4, 0): name = "tempo_msb"
     case (11, 1...4, 32): name = "tempo_lsb"
     case (11, 1...4, 19): name = "channel_fader_msb"
@@ -25,7 +31,8 @@ func describe(_ word: UInt32, at ticks: UInt64) {
     case (11, 7, 63): name = "crossfader_lsb"
     default: return
     }
-    print(#"{"host_ticks":\#(ticks),"channel":\#(channel),"control":"\#(name)","value":\#(value),"word":\#(word)}"#)
+    let nanos = Double(ticks) * Double(timebase.numer) / Double(timebase.denom)
+    print(#"{"host_ticks":\#(ticks),"host_us":\#(UInt64(nanos / 1000)),"channel":\#(channel),"control":"\#(name)","value":\#(value),"word":\#(word)}"#)
 }
 
 func listen(continuous: Bool) {
@@ -77,9 +84,15 @@ func listen(continuous: Bool) {
     events.sync {}
 }
 
+let timebase: mach_timebase_info_data_t = {
+    var info = mach_timebase_info_data_t()
+    mach_timebase_info(&info)
+    return info
+}()
 setbuf(stdout, nil)
 if CommandLine.arguments.dropFirst() == ["--demo"] {
-    for word: UInt32 in [0x20900B7F, 0x20900B00, 0x20B11340, 0x20B61F7F, 0x20B00020] {
+    for word: UInt32 in [0x20900B7F, 0x20900B00, 0x20B11340, 0x20B61F7F, 0x20B00020,
+                         0x2097337F, 0x2099127F] {
         describe(word, at: 0)
     }
 } else if ProcessInfo.processInfo.environment["LATTICE_MIDI_STREAM"] == "1" {

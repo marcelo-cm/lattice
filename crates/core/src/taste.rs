@@ -69,7 +69,8 @@ impl Taste {
         !matches!(rating, Some(Rating::Dislike))
     }
 
-    pub(crate) fn favors_performer(&self, credit: &str) -> bool {
+    /// Match a credited set performer against the configured favorite DJs.
+    pub fn favors_performer(&self, credit: &str) -> bool {
         let credit = artist_key(credit);
         self.favorite_djs.iter().any(|name| {
             let name = artist_key(name);

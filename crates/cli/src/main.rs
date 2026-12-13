@@ -177,9 +177,10 @@ fn run(command: Cli) -> Result<(String, ExitCode)> {
     let output = match command {
         Cli::Serato(command) => command.run(library),
         Cli::Session(command) if command.uses_snapshot() => {
-            command.run(&mut Library::snapshot(&library_path()?)?)
+            let path = library_path()?;
+            command.run(&mut Library::snapshot(&path)?, &path)
         }
-        Cli::Session(command) => command.run(&mut library()?),
+        Cli::Session(command) => command.run(&mut library()?, &library_path()?),
         Cli::Entries(command) => command.run(&library_path()?),
         Cli::Identity(command) => command.run(&library_path()?),
         Cli::Doctor(query) => return query.run(&library_path()?),

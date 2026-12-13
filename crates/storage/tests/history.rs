@@ -59,7 +59,8 @@ fn observe_provisionally_then_import_the_closed_performance_once() -> Result<()>
         "UPDATE history_entry SET played=0,end_time=-1 WHERE id=1;
          UPDATE history_entry SET played=0 WHERE id IN (3,4);",
     )?;
-    let first = watcher.poll(&library, &path)?.context("deck 2")?;
+    let mut first = watcher.poll(&library, &path)?.context("deck 2")?;
+    first.focus_deck("1");
     assert_eq!(watcher.decks()[0].as_deref(), Some("A"));
     assert_eq!(first.events.len(), 1);
     assert_eq!(first.entry_id, 5);
@@ -68,7 +69,7 @@ fn observe_provisionally_then_import_the_closed_performance_once() -> Result<()>
     assert_eq!(library.list()?.len(), 1);
     assert!(Library::serato_practice(&path, 7, 1, 5).is_err());
     db.execute("UPDATE history_entry SET played=1 WHERE id=1", [])?;
-    let next = watcher.poll(&library, &path)?.context("deck 1")?;
+    let mut next = watcher.poll(&library, &path)?.context("deck 1")?;
     assert_eq!(next.entry_id, 1);
     assert_eq!(next.events.len(), 2);
     let capture = next.practice(&path, first.entry_id)?;
@@ -79,9 +80,14 @@ fn observe_provisionally_then_import_the_closed_performance_once() -> Result<()>
         "UPDATE history_entry SET end_time=1700000390 WHERE id=5",
         [],
     )?;
-    let remaining = watcher
+    next.focus_deck("2");
+    assert_eq!(next.entry_id, 5);
+    assert_eq!(next.deck, "2");
+    assert_eq!(next.events[1].play().context("focused play")?.1.title, "A");
+    let mut remaining = watcher
         .poll(&library, &path)?
         .context("deck 1 still open")?;
+    remaining.focus_deck("2");
     assert_eq!(remaining.entry_id, 1);
     db.execute_batch(
         "UPDATE history_entry SET end_time=1700000100 WHERE id=1;

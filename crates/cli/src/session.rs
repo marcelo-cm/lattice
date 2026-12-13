@@ -1,3 +1,5 @@
+mod capture;
+mod feedback;
 mod live;
 mod midi;
 mod observe;
@@ -6,6 +8,7 @@ mod recommend;
 mod replay;
 
 use std::io::{self, IsTerminal};
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use clap::{Subcommand, ValueEnum};
@@ -42,7 +45,12 @@ enum Command {
         /// Read one frame and exit.
         #[arg(long, requires = "serato")]
         once: bool,
+        /// Skip the local performance log for this rehearsal.
+        #[arg(long, requires = "serato")]
+        no_capture: bool,
     },
+    /// Review controller timing from the latest local performance or a JSONL file.
+    Feedback { file: Option<PathBuf> },
     /// Step through a saved set by number, portable UUID or unique title fragment.
     Replay { set: String },
     /// Suggest unplayed follow-ups to the current recording in the active session.
@@ -96,18 +104,26 @@ impl Args {
         matches!(
             self.command,
             Command::Live { serato: true, .. }
+                | Command::Feedback { .. }
                 | Command::Live { set: Some(_), .. }
                 | Command::Replay { .. }
                 | Command::Next
         )
     }
 
-    pub fn run(self, library: &mut Library) -> Result<String> {
+    pub fn run(self, library: &mut Library, path: &Path) -> Result<String> {
         let terminal = self.terminal();
         let session = match self.command {
             Command::Live {
-                serato: true, once, ..
-            } => return observe::run(library, terminal, once),
+                serato: true,
+                once,
+                no_capture,
+                ..
+            } => {
+                let log = (terminal && !once && !no_capture).then(|| capture::Log::start(path));
+                return observe::run(library, terminal, once, log);
+            }
+            Command::Feedback { file } => return feedback::run(library, path, file, terminal),
             Command::Live { set: Some(set), .. } => {
                 return replay::run(library, &set, terminal, true);
             }

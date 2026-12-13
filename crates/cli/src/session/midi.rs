@@ -3,11 +3,16 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
 use unicode_width::UnicodeWidthChar;
 
-#[derive(Deserialize)]
+use super::capture::Log;
+
+#[derive(Deserialize, Serialize)]
 struct Message {
+    host_us: u64,
+    host_ticks: u64,
     channel: u8,
     control: String,
     value: u8,
@@ -23,6 +28,14 @@ struct Panel {
 }
 
 impl Panel {
+    fn sole_deck(&self) -> Option<&'static str> {
+        match (self.channels, self.cross) {
+            ([Some(1..), Some(0)], Some(0..=99)) => Some("1"),
+            ([Some(0), Some(1..)], Some(1..=100)) => Some("2"),
+            _ => None,
+        }
+    }
+
     fn update(&mut self, event: Message) {
         if event.value > 127 {
             return;
@@ -92,10 +105,11 @@ impl Panel {
 pub(super) struct Listener {
     child: Child,
     panel: Arc<Mutex<Panel>>,
+    reader: Option<std::thread::JoinHandle<()>>,
 }
 
 impl Listener {
-    pub(super) fn start() -> Option<Self> {
+    pub(super) fn start(log: Option<Log>) -> Option<Self> {
         if !cfg!(target_os = "macos") {
             return None;
         }
@@ -110,7 +124,7 @@ impl Listener {
         let stream = child.stdout.take()?;
         let panel = Arc::new(Mutex::new(Panel::default()));
         let shared = Arc::clone(&panel);
-        std::thread::spawn(move || {
+        let reader = std::thread::spawn(move || {
             let mut lines = BufReader::new(stream).lines().map_while(Result::ok);
             if lines.next().as_deref() != Some(r#"{"connected":true}"#) {
                 return;
@@ -118,18 +132,35 @@ impl Listener {
             if let Ok(mut p) = shared.lock() {
                 p.connected = true;
             }
+            if let Some(log) = &log {
+                log.record("connected", json!("DDJ-REV1"));
+            }
             for line in lines {
-                if let Ok(event) = serde_json::from_str(&line)
-                    && let Ok(mut p) = shared.lock()
-                {
-                    p.update(event);
+                if let Ok(event) = serde_json::from_str::<Message>(&line) {
+                    if let Some(log) = &log {
+                        log.record("midi", json!(event));
+                    }
+                    if let Ok(mut p) = shared.lock() {
+                        p.update(event);
+                    }
                 }
+            }
+            if let Some(log) = &log {
+                log.record("disconnected", json!("DDJ-REV1"));
             }
             if let Ok(mut p) = shared.lock() {
                 *p = Panel::default();
             }
         });
-        Some(Self { child, panel })
+        Some(Self {
+            child,
+            panel,
+            reader: Some(reader),
+        })
+    }
+
+    pub(super) fn sole_deck(&self) -> Option<&'static str> {
+        self.panel.lock().ok()?.sole_deck()
     }
 
     pub(super) fn render(&self, decks: &[Option<String>; 2]) -> String {
@@ -144,6 +175,9 @@ impl Drop for Listener {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
+        if let Some(reader) = self.reader.take() {
+            let _ = reader.join();
+        }
     }
 }
 
@@ -156,11 +190,30 @@ fn swift_demo_drives_panel() -> anyhow::Result<()> {
     let errors = String::from_utf8_lossy(&output.stderr);
     anyhow::ensure!(output.status.success(), "{errors}");
     let mut panel = Panel::default();
+    let mut pads = Vec::new();
     for line in std::str::from_utf8(&output.stdout)?.lines() {
-        panel.update(serde_json::from_str(line)?);
+        let event: Message = serde_json::from_str(line)?;
+        if event.control.ends_with("_pad") {
+            pads.push((event.channel, event.control.clone()));
+        }
+        panel.update(event);
     }
+    assert_eq!(
+        pads,
+        [(8, "sampler_pad".to_owned()), (10, "loop_pad".to_owned())]
+    );
     assert_eq!(panel.channels, [None, Some(50)]);
     assert_eq!(panel.cross, Some(100));
+    assert_eq!(panel.sole_deck(), None);
+    panel.cross = Some(50);
+    panel.channels = [Some(0), Some(100)];
+    assert_eq!(panel.sole_deck(), Some("2"));
+    panel.channels = [Some(100), Some(100)];
+    assert_eq!(panel.sole_deck(), None);
+    panel.channels = [Some(100), Some(0)];
+    assert_eq!(panel.sole_deck(), Some("1"));
+    panel.cross = Some(100);
+    assert_eq!(panel.sole_deck(), None);
     assert_eq!(panel.press.map(|(deck, _)| deck), Some(1));
     Ok(())
 }

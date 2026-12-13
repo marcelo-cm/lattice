@@ -32,9 +32,32 @@ pub struct SeratoFrame {
     pub current_asset: Option<Asset>,
     // Entry identity, deck and start in the same order as events.
     positions: Vec<(i64, String, i64)>,
+    other_open: Option<(String, Option<Asset>)>,
 }
 
 impl SeratoFrame {
+    /// Consume the captured order only after practice has read it. A fader move
+    /// can focus the other open play, but never promote a cue or a closed play.
+    pub fn focus_deck(&mut self, deck: &str) {
+        let [.., (id, label, start), _] = self.positions.as_slice() else {
+            return;
+        };
+        if self.deck == deck || label != deck {
+            return;
+        }
+        let Some((title, asset)) = self.other_open.take() else {
+            return;
+        };
+        self.entry_id = *id;
+        self.deck.clone_from(label);
+        self.started_at = *start;
+        self.title = title;
+        self.current_asset = asset;
+        let last = self.positions.len() - 1;
+        self.events.swap(last - 1, last);
+        self.positions.swap(last - 1, last);
+    }
+
     /// Build a review draft in observed order, excluding plays before capture.
     pub fn practice(&self, path: &Path, first: i64) -> Result<Value> {
         let start = self
@@ -352,7 +375,10 @@ impl SeratoObserver {
         if last.end.is_some() {
             return Ok(None);
         }
+        let other = entries.iter().rev().nth(1).filter(|p| p.end.is_none());
+        let other_id = other.map(|p| p.id);
         let mut frame = SeratoFrame {
+            other_open: other.map(|p| (p.track.title.clone(), None)),
             session_id,
             entry_id: last.id,
             deck: last.deck.clone(),
@@ -372,7 +398,9 @@ impl SeratoObserver {
             }
             let key = match_key_v1(&play.track, "", "")?;
             let saved = recordings::canonical(&library.0, &key)?;
-            let asset = if saved.is_none() || play.pending || play.id == frame.entry_id {
+            let is_other = Some(play.id) == other_id;
+            let asset = if saved.is_none() || play.pending || play.id == frame.entry_id || is_other
+            {
                 linked_asset(&db, play.id)?
             } else {
                 None
@@ -384,6 +412,8 @@ impl SeratoObserver {
             };
             if play.id == frame.entry_id {
                 frame.current_asset = asset;
+            } else if is_other && let Some((_, other_asset)) = &mut frame.other_open {
+                *other_asset = asset;
             }
             frame.events.push(match recording {
                 Some(id) => SessionEvent::Play(RecordingId(id), play.track),

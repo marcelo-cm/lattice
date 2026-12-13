@@ -9,6 +9,7 @@ use serde_json::json;
 use crate::serato::master_path;
 use crate::serato::review;
 
+use super::capture::Log;
 use super::live;
 use super::midi::Listener;
 use super::practice::Practice;
@@ -84,18 +85,63 @@ fn display(
     Ok(())
 }
 
-pub(super) fn run(library: &mut Library, terminal: bool, once: bool) -> Result<String> {
+pub(super) fn run(
+    library: &mut Library,
+    terminal: bool,
+    once: bool,
+    log: Option<Log>,
+) -> Result<String> {
     let path = master_path()?;
     let mut engine = Engine::load(library, None)?;
     let mut rx = (!once).then(live::input);
     let mut previous = None;
+    let mut previous_capture = None;
     let mut observer = SeratoObserver::default();
-    let listener = (terminal && !once).then(Listener::start).flatten();
+    let listener = (terminal && !once)
+        .then(|| Listener::start(log.clone()))
+        .flatten();
+    let mut last_decks = None;
     let mut last_panel = String::new();
     let mut practice = Practice::default();
     loop {
         let deadline = Instant::now() + POLL;
-        let observation = observer.poll(library, &path);
+        let mut observation = observer.poll(library, &path);
+        let captured = observation.as_ref().ok().and_then(Option::as_ref);
+        if let Some(log) = &log {
+            let played = captured.map(|f| {
+                let recording = f
+                    .events
+                    .last()
+                    .filter(|_| !stale(f.started_at))
+                    .and_then(|e| e.play())
+                    .map(|(id, _)| &id.0);
+                json!({
+                    "session": f.session_id, "entry": f.entry_id, "deck": f.deck,
+                    "title": f.title, "started_at": f.started_at, "recording": recording
+                })
+            });
+            let decks = json!({
+                "titles": observer.decks(), "available": observation.is_ok(), "played": played
+            });
+            if last_decks.as_ref() != Some(&decks) {
+                log.record("decks", decks.clone());
+                last_decks = Some(decks);
+            }
+        }
+        if terminal && !once {
+            let fresh = captured.filter(|f| !stale(f.started_at));
+            let capture = fresh.map(|f| json!([f.session_id, f.entry_id, f.events]));
+            if previous_capture != capture {
+                practice.observe(&path, fresh);
+                previous_capture = capture;
+            }
+        }
+        if let (Ok(Some(frame)), Some(deck)) = (
+            &mut observation,
+            listener.as_ref().and_then(Listener::sole_deck),
+        ) {
+            frame.focus_deck(deck);
+        }
         let (state, reason) = match &observation {
             Err(error) => ("stale", format!("{error:#}")),
             Ok(None) => ("waiting", "No open played entry".into()),
@@ -123,8 +169,14 @@ pub(super) fn run(library: &mut Library, terminal: bool, once: bool) -> Result<S
         let mut redraw = previous.as_ref() != Some(&change);
         if redraw {
             engine.observe(frame);
-            if terminal && !once {
-                practice.observe(&path, frame.filter(|_| state != "stale"));
+            if let Some(log) = &log {
+                log.record(
+                    "focus",
+                    json!({
+                        "state": state, "entry": frame.map(|f| f.entry_id),
+                        "deck": frame.map(|f| &f.deck), "title": frame.map(|f| &f.title)
+                    }),
+                );
             }
         }
         previous = Some(change);
@@ -134,11 +186,14 @@ pub(super) fn run(library: &mut Library, terminal: bool, once: bool) -> Result<S
                 .map(|device| device.render(observer.decks()))
                 .unwrap_or_default();
             if redraw || panel != last_panel {
-                let help = if once {
+                let mut help = if once {
                     "Read only".to_owned()
                 } else {
                     practice.help()
                 };
+                if let Some(log) = &log {
+                    help.push_str(&format!("\n  {} · session feedback", log.status()));
+                }
                 display(&engine, frame, state, &reason, terminal, &help, &panel)?;
                 last_panel = panel;
                 redraw = false;
