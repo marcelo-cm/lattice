@@ -97,6 +97,26 @@ Install FFmpeg for analysis. Only explicit YouTube references require yt-dlp and
 
 Each 16-second window compares the first and last six seconds for RMS level change and estimated rhythmic pulse. Weak pulse evidence reads as unclear. The middle four seconds measure the shift in low-frequency share relative to the flanks and the quietest quarter-second relative to the quieter flank. Listen for the effect of changes in level, bass or space. Intentional breaks can trigger prompts. These measurements cannot establish beat alignment, stem choices or musical quality on their own. They leave recommendations unchanged.
 
+### Optional musical review
+
+When a handoff feels early or two hooks seem to compete, use the following offline review to locate passages worth replaying. It runs after practice. Live input and graph weights stay unchanged.
+
+With uv installed, run the first command once while online to cache Python, dependencies and the [Hybrid Demucs weights](https://docs.pytorch.org/audio/stable/generated/torchaudio.pipelines.HDEMUCS_HIGH_MUSDB_PLUS.html). The model alone uses about 320 MiB. Set the environment variable in your shell or launcher to enable this for both commands.
+
+```sh
+uv run --no-project --python 3.12 --with torch==2.8.0 --with torchaudio==2.8.0 --with numpy==2.2.6 python -c 'import torchaudio as a; a.pipelines.HDEMUCS_HIGH_MUSDB_PLUS.get_model()'
+export LATTICE_MUSICAL_REVIEW=1
+lattice session feedback
+lattice session evaluate practice.m4a --at 42
+```
+
+Each seekable window gets a second stereo decode and local CPU pass. Budget several seconds per handoff. A public reference may therefore stream twice. The helper checks the cached model digest before loading it. Missing tools, unavailable weights or piped audio leave basic feedback available with a notice.
+
+Offsets under `musical_review` in JSON are seconds from the marker. Negative means earlier. Terminal timestamps are absolute seconds into the file.
+
+- `phrase_candidate_offset_s` locates the strongest sustained backing change within six seconds either way. It compares median drum, bass and other stem levels over two seconds on each side. Weak contrast returns null. A breakdown, fader move or loop exit can produce a change. This does not locate a guaranteed downbeat or measure the alignment of two independent grids.
+- `possible_vocal_overlap_offset_s` gives one listening cue within four seconds of the marker. It requires two harmonic series in at least five of six consecutive 100 ms frames with audible estimated vocals. Null means insufficient evidence. Harmonies and separation artifacts can trigger it. Unpitched speech, unison vocals and brief collisions may escape detection.
+
 ## Replay
 
 Explore a saved set without creating a performance. Start with a local number, portable UUID or unique title fragment. Use `lattice sets list` to disambiguate titles.

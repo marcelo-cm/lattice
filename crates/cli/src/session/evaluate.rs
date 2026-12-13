@@ -1,8 +1,9 @@
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, ensure};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 const RATE: usize = 8000;
@@ -30,7 +31,57 @@ pub(super) struct Reading {
     dip_db: f64,
     pulse_before_bpm: Option<f64>,
     pulse_after_bpm: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    musical_review: Option<MusicalReview>,
     prompts: Vec<&'static str>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct MusicalReview {
+    phrase_candidate_offset_s: Option<f64>,
+    possible_vocal_overlap_offset_s: Option<f64>,
+}
+
+fn musical_review(input: &Command) -> Result<MusicalReview> {
+    let audio = Command::new(input.get_program())
+        .args(input.get_args())
+        .args([
+            "-map", "0:a:0", "-t", "16", "-ac", "2", "-ar", "44100", "-f", "s16le", "pipe:1",
+        ])
+        .output()?;
+    ensure!(audio.status.success(), "could not decode stereo window");
+    let mut worker = Command::new("uv")
+        .args([
+            "run",
+            "--quiet",
+            "--offline",
+            "--no-project",
+            "--python",
+            "3.12",
+            "--with",
+            "torch==2.8.0",
+            "--with",
+            "torchaudio==2.8.0",
+            "--with",
+            "numpy==2.2.6",
+            "python",
+            "-I",
+            "-c",
+            include_str!("../../../../tools/musical-review.py"),
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let sent = worker
+        .stdin
+        .take()
+        .context("missing worker pipe")?
+        .write_all(&audio.stdout);
+    let result = worker.wait_with_output()?;
+    sent?;
+    ensure!(result.status.success(), "musical review unavailable");
+    Ok(serde_json::from_slice(&result.stdout)?)
 }
 
 fn db(power: f64) -> f64 {
@@ -125,6 +176,7 @@ fn analyze(samples: &[i16], at: f64) -> Result<Reading> {
         dip_db: tenth(dip),
         pulse_before_bpm: pulse(&full[..800]),
         pulse_after_bpm: pulse(&full[800..]),
+        musical_review: None,
         prompts,
     })
 }
@@ -216,7 +268,12 @@ fn decode(file: &Path, at: f64, reference: bool) -> Result<Reading> {
         cmd.args(["-protocol_whitelist", "file", "-ss", &start, "-i"])
             .arg(file.canonicalize()?);
     }
-    let out = cmd
+    let mut mono = Command::new(cmd.get_program());
+    mono.args(cmd.get_args());
+    if file == Path::new("-") {
+        mono.stdin(Stdio::inherit());
+    }
+    let out = mono
         .args([
             "-map", "0:a:0", "-t", "16", "-ac", "1", "-ar", "8000", "-f", "s16le", "pipe:1",
         ])
@@ -231,7 +288,21 @@ fn decode(file: &Path, at: f64, reference: bool) -> Result<Reading> {
         .chunks_exact(2)
         .map(|s| i16::from_le_bytes([s[0], s[1]]))
         .collect();
-    analyze(&samples, at)
+    let mut reading = analyze(&samples, at)?;
+    if std::env::var("LATTICE_MUSICAL_REVIEW").as_deref() == Ok("1") {
+        if file == Path::new("-") {
+            reading
+                .prompts
+                .push("Musical review requires a seekable source.");
+        } else if let Ok(review) = musical_review(&cmd) {
+            reading.musical_review = Some(review);
+        } else {
+            reading.prompts.push(
+                "Musical review unavailable. Check stereo audio, uv and cached HDemucs setup.",
+            );
+        }
+    }
+    Ok(reading)
 }
 
 impl Reading {
@@ -246,6 +317,22 @@ impl Reading {
             bpm(self.pulse_before_bpm),
             bpm(self.pulse_after_bpm)
         );
+        if let Some(review) = &self.musical_review {
+            if let Some(offset) = review.phrase_candidate_offset_s {
+                line.push_str(&format!(
+                    "\n    Possible phrase change at {:.1}s ({offset:+.1}s from handoff).",
+                    self.at_seconds + offset
+                ));
+            } else {
+                line.push_str("\n    Phrase change unclear.");
+            }
+            if let Some(offset) = review.possible_vocal_overlap_offset_s {
+                line.push_str(&format!(
+                    "\n    Listen at {:.1}s for competing vocals or harmony.",
+                    self.at_seconds + offset
+                ));
+            }
+        }
         for prompt in &self.prompts {
             line.push_str(&format!("\n    {prompt}"));
         }
@@ -279,9 +366,16 @@ fn distinguish_a_drop_from_a_steady_pulse() -> Result<()> {
     let mut audio: Vec<i16> = (0..16 * RATE)
         .map(|n| if n % (RATE / 2) < 400 { 12000 } else { 500 })
         .collect();
-    let steady = analyze(&audio, 8.0)?;
+    let mut steady = analyze(&audio, 8.0)?;
     assert_eq!(steady.pulse_before_bpm, Some(120.0));
     assert_eq!(steady.level_change_db, 0.0);
+    assert!(!steady.summary().contains("phrase change"));
+    steady.musical_review = Some(MusicalReview {
+        phrase_candidate_offset_s: Some(-1.5),
+        possible_vocal_overlap_offset_s: Some(0.5),
+    });
+    assert!(steady.summary().contains("phrase change at 6.5s"));
+    assert!(steady.summary().contains("Listen at 8.5s"));
     audio[8 * RATE..].iter_mut().for_each(|s| *s /= 2);
     assert_eq!(analyze(&audio, 8.0)?.level_change_db, -6.0);
     assert!(analyze(&[0; 16 * RATE], 8.0).is_err());
